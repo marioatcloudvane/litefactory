@@ -481,8 +481,9 @@ func recoverAdvisoryWorkspace(ctx context.Context, name string, binary *git.Bina
 
 func readAdvisoryMetadata(root string) (advisoryWorkspaceMetadata, error) {
 	var m advisoryWorkspaceMetadata
-	//nolint:gosec // Bounded private record beneath a validated run; NOFOLLOW refuses symlink records.
-	f, err := os.OpenFile(filepath.Join(root, advisoryMetadataName), os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	// NONBLOCK lets descriptor validation reject a FIFO without waiting for a writer.
+	//nolint:gosec // Bounded private record; NOFOLLOW refuses links and descriptor validation precedes reads.
+	f, err := os.OpenFile(filepath.Join(root, advisoryMetadataName), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return m, err
 	}

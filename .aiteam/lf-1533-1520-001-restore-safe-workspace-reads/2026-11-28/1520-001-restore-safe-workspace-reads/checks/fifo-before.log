@@ -1,0 +1,17 @@
+=== RUN   TestAdvisoryRecoveryRejectsFIFOWithoutBlockingOpeners
+=== RUN   TestAdvisoryRecoveryRejectsFIFOWithoutBlockingOpeners/discovery
+    advisory_fifo_test.go:94: advisory discovery blocked opening FIFO metadata until a writer appeared
+=== RUN   TestAdvisoryRecoveryRejectsFIFOWithoutBlockingOpeners/judge
+    advisory_fifo_test.go:109: advisory discovery blocked opening FIFO metadata until a writer appeared
+=== RUN   TestAdvisoryRecoveryRejectsFIFOWithoutBlockingOpeners/task-advisory
+    advisory_fifo_test.go:109: advisory discovery blocked opening FIFO metadata until a writer appeared
+=== RUN   TestAdvisoryRecoveryRejectsFIFOWithoutBlockingOpeners/brainstorm-scan
+    advisory_fifo_test.go:109: advisory discovery blocked opening FIFO metadata until a writer appeared
+--- FAIL: TestAdvisoryRecoveryRejectsFIFOWithoutBlockingOpeners (20.24s)
+    --- FAIL: TestAdvisoryRecoveryRejectsFIFOWithoutBlockingOpeners/discovery (5.00s)
+    --- FAIL: TestAdvisoryRecoveryRejectsFIFOWithoutBlockingOpeners/judge (5.00s)
+    --- FAIL: TestAdvisoryRecoveryRejectsFIFOWithoutBlockingOpeners/task-advisory (5.00s)
+    --- FAIL: TestAdvisoryRecoveryRejectsFIFOWithoutBlockingOpeners/brainstorm-scan (5.00s)
+FAIL
+FAIL	github.com/cloudvane/litefactory/internal/turn	21.021s
+FAIL
