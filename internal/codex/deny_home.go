@@ -136,7 +136,7 @@ func (r *Runner) prepareSelectedLaunch(ctx context.Context, req agent.Request, p
 		}
 	}
 	stageEnv := append(slices.Clone(env), "CODEX_HOME="+generation)
-	if err := r.checkSelectedCapabilities(ctx, req, stageEnv, preparedArgs, generation); err != nil {
+	if err := r.checkSelectedCapabilities(ctx, req, stageEnv, preparedArgs, generation, policy.DisableDelegation); err != nil {
 		return fail(err)
 	}
 	if err := launch.verifyArtifacts(); err != nil {
@@ -416,6 +416,9 @@ func denyFileFingerprint(path string) (os.FileInfo, [32]byte, error) {
 func selectedConfiguration(req agent.Request, policy *compiledDenyPolicy, sandbox string, args []string, launch *selectedLaunch) (string, []string, error) {
 	var config strings.Builder
 	config.WriteString("approval_policy = \"never\"\ncli_auth_credentials_store = \"file\"\nsqlite_home = " + mcpQuote(launch.canonical) + "\n")
+	if policy.DisableDelegation {
+		config.WriteString("agents.enabled = false\nfeatures.multi_agent_v2 = false\n")
+	}
 	for i := 1; i+1 < len(args); i++ {
 		if args[i] == "-c" && strings.HasPrefix(args[i+1], "permissions.factory_reviewer.") {
 			config.WriteString(args[i+1] + "\n")
@@ -495,7 +498,7 @@ func selectedConfiguration(req agent.Request, policy *compiledDenyPolicy, sandbo
 	return config.String(), out, nil
 }
 
-func (r *Runner) checkSelectedCapabilities(ctx context.Context, req agent.Request, env, args []string, generation string) error {
+func (r *Runner) checkSelectedCapabilities(ctx context.Context, req agent.Request, env, args []string, generation string, denyDelegation bool) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	run := func(argv []string) ([]byte, error) {
@@ -545,5 +548,5 @@ func (r *Runner) checkSelectedCapabilities(ctx context.Context, req agent.Reques
 			return errors.New("native checker did not retain the forbidden prefix")
 		}
 	}
-	return r.checkSelectedConfiguration(ctx, req, env, args)
+	return r.checkSelectedConfiguration(ctx, req, env, args, denyDelegation)
 }

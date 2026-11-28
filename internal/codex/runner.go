@@ -402,7 +402,7 @@ func (r *Runner) Run(ctx context.Context, req agent.Request) (result *agent.RunR
 				if canonical != selected.canonical {
 					return denyPolicyError(req.DenyPolicy, "canonical state target changed before launch")
 				}
-				if err := r.checkSelectedConfiguration(ctx, req, stackEnv, args); err != nil {
+				if err := r.checkSelectedConfiguration(ctx, req, stackEnv, args, policy.DisableDelegation); err != nil {
 					return denyPolicyError(req.DenyPolicy, err.Error())
 				}
 				if err := selected.verify(); err != nil {

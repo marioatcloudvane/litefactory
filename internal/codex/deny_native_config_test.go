@@ -8,7 +8,7 @@ import (
 	"github.com/cloudvane/litefactory/internal/agent"
 )
 
-const selectedConfigFixture = `{"config":{"approval_policy":"never","default_permissions":"factory_selected","cli_auth_credentials_store":"file","sqlite_home":"/fixture/canonical","permissions":{"factory_selected":{"extends":":workspace","filesystem":{"/fixture/protected":"read"},"network":{"enabled":false,"proxy_url":null}}},"projects":{"/fixture/work":{"trust_level":"untrusted"}},"features":{"multi_agent":false}},"layers":[{"name":{"type":"user","file":"/fixture/home/config.toml"},"config":{"sqlite_home":"/fixture/canonical","permissions":{"factory_selected":{"extends":":workspace","filesystem":{"/fixture/protected":"read"},"network":{"enabled":false}}},"projects":{"/fixture/work":{"trust_level":"untrusted"}}}}]}`
+const selectedConfigFixture = `{"config":{"approval_policy":"never","default_permissions":"factory_selected","cli_auth_credentials_store":"file","sqlite_home":"/fixture/canonical","permissions":{"factory_selected":{"extends":":workspace","filesystem":{"/fixture/protected":"read"},"network":{"enabled":false,"proxy_url":null}}},"projects":{"/fixture/work":{"trust_level":"untrusted"}},"agents":{"enabled":false},"features":{"multi_agent":false,"multi_agent_v2":false}},"layers":[{"name":{"type":"user","file":"/fixture/home/config.toml"},"config":{"agents":{"enabled":false},"features":{"multi_agent_v2":false},"sqlite_home":"/fixture/canonical","permissions":{"factory_selected":{"extends":":workspace","filesystem":{"/fixture/protected":"read"},"network":{"enabled":false}}},"projects":{"/fixture/work":{"trust_level":"untrusted"}}}}]}`
 
 func TestSelectedConfigurationAdmission(t *testing.T) {
 	t.Parallel()
@@ -23,7 +23,7 @@ exit 0
 `)
 		r.environ = append(r.environ, "CODEX_HOME=/fixture/home")
 		args := []string{"exec", "--strict-config", "--json", "--model", "gpt-test", "-c", `default_permissions="factory_selected"`, "-c", `mcp_servers.factory.command="helper"`, "-c", `features.multi_agent=false`, "resume", "native-session", "-"}
-		if err := r.checkSelectedConfiguration(t.Context(), agent.Request{WorktreePath: t.TempDir()}, r.environ, args); err != nil {
+		if err := r.checkSelectedConfiguration(t.Context(), agent.Request{WorktreePath: t.TempDir()}, r.environ, args, true); err != nil {
 			t.Fatal(err)
 		}
 		got := string(mustRead(t, argv))
@@ -42,7 +42,7 @@ exit 0
 		r, _ := selectedTestRunner(t, `printf '%s' 'sensitive configuration value' >&2
 exit 1
 `)
-		err := r.checkSelectedConfiguration(t.Context(), agent.Request{WorktreePath: t.TempDir()}, r.environ, []string{"exec"})
+		err := r.checkSelectedConfiguration(t.Context(), agent.Request{WorktreePath: t.TempDir()}, r.environ, []string{"exec"}, true)
 		if err == nil || strings.Contains(err.Error(), "sensitive configuration value") {
 			t.Fatalf("unsafe admission error: %v", err)
 		}
@@ -74,6 +74,13 @@ func TestSelectedConfigurationManagedConflicts(t *testing.T) {
 			configMap(configMap(s.Config["projects"])["/fixture/work"])["trust_level"] = "trusted"
 		}},
 		{"delegation", func(s *selectedConfigSnapshot) { configMap(s.Config["features"])["multi_agent"] = true }},
+		{"agents enabled", func(s *selectedConfigSnapshot) { configMap(s.Config["agents"])["enabled"] = true }},
+		{"agents missing", func(s *selectedConfigSnapshot) { delete(s.Config, "agents") }},
+		{"agents wrong type", func(s *selectedConfigSnapshot) { configMap(s.Config["agents"])["enabled"] = "false" }},
+		{"v2 enabled", func(s *selectedConfigSnapshot) { configMap(s.Config["features"])["multi_agent_v2"] = true }},
+		{"v2 missing", func(s *selectedConfigSnapshot) { delete(configMap(s.Config["features"]), "multi_agent_v2") }},
+		{"generated agents missing", func(s *selectedConfigSnapshot) { delete(s.Layers[0].Config, "agents") }},
+		{"generated v2 enabled", func(s *selectedConfigSnapshot) { configMap(s.Layers[0].Config["features"])["multi_agent_v2"] = true }},
 		{"other user layer", func(s *selectedConfigSnapshot) { s.Layers[0].Name.File = "/other/config.toml" }},
 		{"active project layer", func(s *selectedConfigSnapshot) {
 			s.Layers = append(s.Layers, s.Layers[0])
@@ -86,11 +93,11 @@ func TestSelectedConfigurationManagedConflicts(t *testing.T) {
 				t.Fatal(err)
 			}
 			args := []string{"exec", "-c", "features.multi_agent=false"}
-			if err := validateSelectedConfiguration(snapshot, "/fixture/home", args); err != nil {
+			if err := validateSelectedConfiguration(snapshot, "/fixture/home", args, true); err != nil {
 				t.Fatalf("baseline: %v", err)
 			}
 			tc.mutate(&snapshot)
-			if err := validateSelectedConfiguration(snapshot, "/fixture/home", args); err == nil {
+			if err := validateSelectedConfiguration(snapshot, "/fixture/home", args, true); err == nil {
 				t.Fatal("managed conflict accepted")
 			}
 		})
@@ -108,12 +115,12 @@ func TestSelectedConfigurationChecksInheritedProfile(t *testing.T) {
 		profiles["factory_reviewer"] = map[string]any{"filesystem": map[string]any{"/": "read", "/fixture/cache": "write"}, "network": map[string]any{"enabled": false}}
 		configMap(profiles["factory_selected"])["extends"] = "factory_reviewer"
 	}
-	if err := validateSelectedConfiguration(snapshot, "/fixture/home", nil); err != nil {
+	if err := validateSelectedConfiguration(snapshot, "/fixture/home", nil, false); err != nil {
 		t.Fatal(err)
 	}
 	parent := configMap(configMap(snapshot.Config["permissions"])["factory_reviewer"])
 	configMap(parent["filesystem"])["/"] = "write"
-	if err := validateSelectedConfiguration(snapshot, "/fixture/home", nil); err == nil {
+	if err := validateSelectedConfiguration(snapshot, "/fixture/home", nil, false); err == nil {
 		t.Fatal("widened inherited permission profile accepted")
 	}
 }

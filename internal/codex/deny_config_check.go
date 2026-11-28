@@ -21,7 +21,7 @@ import (
 // checkSelectedConfiguration uses app-server's strict startup loader and a
 // read-only config/read exchange. It never sends thread/start or a model request.
 // Codex 0.160.0 rejects --strict-config on the features subcommand.
-func (r *Runner) checkSelectedConfiguration(ctx context.Context, req agent.Request, env, args []string) error {
+func (r *Runner) checkSelectedConfiguration(ctx context.Context, req agent.Request, env, args []string, denyDelegation bool) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	check := []string{"app-server", "--strict-config", "--listen", "stdio://"}
@@ -70,7 +70,7 @@ func (r *Runner) checkSelectedConfiguration(ctx context.Context, req agent.Reque
 	}
 	snapshot, readErr := readSelectedConfiguration(stdin, stdout, req.WorktreePath)
 	if readErr == nil {
-		readErr = validateSelectedConfiguration(snapshot, envValue(env, "CODEX_HOME"), args)
+		readErr = validateSelectedConfiguration(snapshot, envValue(env, "CODEX_HOME"), args, denyDelegation)
 	}
 	_ = stdin.Close()
 	if readErr != nil {
@@ -138,7 +138,7 @@ func readSelectedConfiguration(input io.Writer, output io.Reader, cwd string) (s
 	return result, nil
 }
 
-func validateSelectedConfiguration(snapshot selectedConfigSnapshot, home string, args []string) error {
+func validateSelectedConfiguration(snapshot selectedConfigSnapshot, home string, args []string, denyDelegation bool) error {
 	config := snapshot.Config
 	if store := config["experimental_thread_store"]; store != nil && configMap(store)["type"] != "local" {
 		return errors.New("selected groups require the canonical local thread store")
@@ -160,6 +160,11 @@ func validateSelectedConfiguration(snapshot selectedConfigSnapshot, home string,
 	}
 	if generated == nil {
 		return errors.New("protected configuration layer is missing")
+	}
+	if denyDelegation {
+		if err := validateDenyDelegation(generated, config); err != nil {
+			return err
+		}
 	}
 	if config["sqlite_home"] != generated["sqlite_home"] || generated["sqlite_home"] == nil {
 		return errors.New("managed configuration changed the canonical session store")

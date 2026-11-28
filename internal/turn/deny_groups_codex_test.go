@@ -35,6 +35,7 @@ func TestGraphDenyGroupsCodexLaunch(t *testing.T) {
 		{name: "complete-policy-refusal", graph: "commands", node: "unsupported", extra: "    unsupported:\n      deny: ['Edit(secret/**)']\n", refused: true},
 		{name: "tamper-corrected-retry", graph: "commands", node: "delegation", failure: "tamper"},
 		{name: "config-start-failure-corrected-retry", graph: "commands", node: "delegation", failure: "config"},
+		{name: "delegation-capability-corrected-retry", graph: "commands", node: "delegation", failure: "delegation"},
 		{name: "no-selection"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -58,8 +59,11 @@ func TestGraphDenyGroupsCodexLaunch(t *testing.T) {
 			script := codexDenyCaptureScript(t, capture)
 			if tc.failure != "" {
 				action := `printf '\n# changed after validation\n' >> "$CODEX_HOME/config.toml"`
-				if tc.failure == "config" {
+				switch tc.failure {
+				case "config":
 					action = "exit 8"
+				case "delegation":
+					action = `set -- "$@" codex-deny-enable-agents`
 				}
 				hook := fmt.Sprintf(`if [ "$arg" = app-server ]; then
  if [ ! -f %s ]; then
@@ -152,6 +156,13 @@ fi
 				if _, statErr := os.Stat(filepath.Join(capture, "argv")); !os.IsNotExist(statErr) {
 					t.Fatalf("failed preflight started agent: %v", statErr)
 				}
+				if tc.failure == "delegation" {
+					for _, want := range []string{"Codex", "native delegation", "agents.enabled", "commands", "Bash(git push:*)"} {
+						if !strings.Contains(err.Error(), want) {
+							t.Fatalf("delegation refusal missing %q: %v", want, err)
+						}
+					}
+				}
 				instance, err = f.db.CreateGraphInstance(t.Context(), store.GraphInstance{SessionID: f.session.ID, DefinitionID: definition.ID, CurrentNode: profile.Start, Status: store.GraphRunning, StartedAt: time.Now().UTC()})
 				mustProgress(t, err)
 				out, err = ExecuteNodeAction(t.Context(), Options{DB: f.db, Paths: paths, Runners: RunnerSet{agent.Kind(store.AgentCodex): runner}, LoadDenyConfig: config.Load}, GraphNodeRequest{Profile: profile, Activities: activities, InstanceID: instance.ID, RunID: run.ID, At: time.Now().UTC()})
@@ -199,6 +210,11 @@ fi
 				t.Fatalf("command group disabled native delegation: %s", argv)
 			}
 			generated := read("config")
+			for _, control := range []string{"agents.enabled = false", "features.multi_agent_v2 = false"} {
+				if disabled := strings.Contains(generated, control); disabled != (tc.node == "delegation") {
+					t.Fatalf("generated delegation control %q = %t, bare Agent selected = %t: %s", control, disabled, tc.node == "delegation", generated)
+				}
+			}
 			if strings.Contains(generated, "unrelated-personal-config") || !strings.Contains(generated, "untrusted") {
 				t.Fatalf("selected config did not isolate project/personal layers: %s", generated)
 			}
@@ -385,6 +401,26 @@ func codexDenyConfigProtocol(input io.Reader, output io.Writer) error {
 			effective := map[string]any{"approval_policy": "never", "default_permissions": "factory_selected", "cli_auth_credentials_store": "file", "sqlite_home": canonical, "permissions": layer["permissions"], "projects": projects}
 			if slices.Contains(os.Args, "features.multi_agent=false") {
 				effective["features"] = map[string]any{"multi_agent": false}
+			}
+			generated, err := os.ReadFile(filepath.Join(os.Getenv("CODEX_HOME"), "config.toml"))
+			if err != nil {
+				return err
+			}
+			if strings.Contains(string(generated), "agents.enabled = false") {
+				layer["agents"] = map[string]any{"enabled": false}
+				effective["agents"] = layer["agents"]
+			}
+			if strings.Contains(string(generated), "features.multi_agent_v2 = false") {
+				layer["features"] = map[string]any{"multi_agent_v2": false}
+				features, ok := effective["features"].(map[string]any)
+				if !ok {
+					features = make(map[string]any)
+					effective["features"] = features
+				}
+				features["multi_agent_v2"] = false
+			}
+			if slices.Contains(os.Args, "codex-deny-enable-agents") {
+				effective["agents"] = map[string]any{"enabled": true}
 			}
 			result = map[string]any{"config": effective, "layers": []any{map[string]any{"name": map[string]any{"type": "user", "file": filepath.Join(os.Getenv("CODEX_HOME"), "config.toml")}, "config": layer}}}
 		default:

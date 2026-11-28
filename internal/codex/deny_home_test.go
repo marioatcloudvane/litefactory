@@ -218,7 +218,7 @@ func TestSelectedConfigurationBaseline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`approval_policy = "never"`, `cli_auth_credentials_store = "file"`, `sqlite_home = "/canonical"`, `trust_level = "untrusted"`, `"/policy"`, `"/canonical"`, `"/cache"`} {
+	for _, want := range []string{`agents.enabled = false`, `features.multi_agent_v2 = false`, `approval_policy = "never"`, `cli_auth_credentials_store = "file"`, `sqlite_home = "/canonical"`, `trust_level = "untrusted"`, `"/policy"`, `"/canonical"`, `"/cache"`} {
 		if !strings.Contains(text, want) {
 			t.Errorf("configuration lacks %q: %s", want, text)
 		}
@@ -232,5 +232,16 @@ func TestSelectedConfigurationBaseline(t *testing.T) {
 		if !slices.Contains(args, want) {
 			t.Errorf("arguments lack %q: %v", want, args)
 		}
+	}
+}
+
+func TestSelectedCommandPolicyPreservesDelegationConfiguration(t *testing.T) {
+	launch := &selectedLaunch{canonical: "/canonical", protected: []string{"/policy", "/canonical"}}
+	text, args, err := selectedConfiguration(agent.Request{WorktreePath: "/worktree/repo"}, &compiledDenyPolicy{}, "workspace-write", []string{"exec", "--sandbox", "workspace-write", "-"}, launch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(text, "agents.enabled") || strings.Contains(text, "multi_agent_v2") || slices.Contains(args, "features.multi_agent=false") {
+		t.Fatalf("command-only policy changed delegation: %s %v", text, args)
 	}
 }
