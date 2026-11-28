@@ -46,3 +46,9 @@ func (s *PlanStoryState) selectEffectHold() {
 	s.EffectRequest = keys[0]
 	s.EffectHold = s.EffectHolds[keys[0]]
 }
+
+// retryableWriteHold permits feedback to supersede an unanswerable review after
+// a failed write, without bypassing an independent decision or lifecycle hold.
+func (s PlanStoryState) retryableWriteHold() bool {
+	return s.Hold == "" && s.LifecycleHold == "" && (s.EffectHold != "" || len(s.EffectHolds) > 0)
+}

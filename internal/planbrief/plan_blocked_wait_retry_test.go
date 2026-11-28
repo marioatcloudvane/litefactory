@@ -47,3 +47,54 @@ func TestPlanWorkflow_OfferedRetryOnHeldStoryWithOpenWait(t *testing.T) {
 		t.Fatalf("approval on a held story applied: ok=%v err=%v", ok, err)
 	}
 }
+
+// A held write may be retried, but must not bypass independent decision or
+// lifecycle holds while a review is waiting.
+func TestPlanWorkflow_OpenWaitHoldRetryBoundary(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		hold    func(*planbrief.PlanStoryState)
+		allowed bool
+	}{
+		{"decision", func(s *planbrief.PlanStoryState) { s.Hold = "Unresolved decision" }, false},
+		{"lifecycle", func(s *planbrief.PlanStoryState) { s.LifecycleHold = "identity unavailable" }, false},
+		{"pending", func(s *planbrief.PlanStoryState) { s.Effect = "pending" }, false},
+		{"legacy write", func(s *planbrief.PlanStoryState) { s.EffectHold = "write failed" }, true},
+		{"request write", func(s *planbrief.PlanStoryState) { s.SetEffectHold("request", "write failed") }, true},
+		{"write and decision", func(s *planbrief.PlanStoryState) {
+			s.SetEffectHold("request", "write failed")
+			s.Hold = "Unresolved decision"
+		}, false},
+		{"write and lifecycle", func(s *planbrief.PlanStoryState) {
+			s.SetEffectHold("request", "write failed")
+			s.LifecycleHold = "identity unavailable"
+		}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := workflowFixture(t, "a")
+			r := workflowReply(t, &s, 0, 70)
+			tc.hold(&s.Stories[0])
+			r.Body = "Please explain this story"
+			wait := s.Stories[0].Wait
+			reason := s.PlanReplyReason("a", r.Body)
+			if (reason == "") != tc.allowed {
+				t.Errorf("allowed=%v, refusal=%q", tc.allowed, reason)
+			}
+			approved, err := s.ApplyOwnerReply(r)
+			if approved {
+				t.Fatal("feedback approved story")
+			}
+			if tc.allowed {
+				if err != nil || s.Stories[0].Wait != nil || !slices.Contains(s.ConsumedReplies, r.ID) {
+					t.Fatalf("retry not consumed: %v", err)
+				}
+			} else if err == nil || s.Stories[0].Wait != wait || slices.Contains(s.ConsumedReplies, r.ID) {
+				t.Fatalf("held reply consumed or wait changed: err=%v", err)
+			}
+			if !s.Stories[0].Blocked() {
+				t.Fatal("reply cleared hold")
+			}
+		})
+	}
+}
