@@ -1,0 +1,19 @@
+--- FAIL: TestPlanWorkflow_OpenWaitHoldRetryBoundary (0.00s)
+    --- FAIL: TestPlanWorkflow_OpenWaitHoldRetryBoundary/decision (0.00s)
+        plan_blocked_wait_retry_test.go:82: allowed=false, refusal=""
+        plan_blocked_wait_retry_test.go:93: held reply consumed or wait changed: err=<nil>
+    --- FAIL: TestPlanWorkflow_OpenWaitHoldRetryBoundary/lifecycle (0.00s)
+        plan_blocked_wait_retry_test.go:82: allowed=false, refusal=""
+        plan_blocked_wait_retry_test.go:93: held reply consumed or wait changed: err=<nil>
+    --- FAIL: TestPlanWorkflow_OpenWaitHoldRetryBoundary/pending (0.00s)
+        plan_blocked_wait_retry_test.go:82: allowed=false, refusal=""
+        plan_blocked_wait_retry_test.go:93: held reply consumed or wait changed: err=<nil>
+    --- FAIL: TestPlanWorkflow_OpenWaitHoldRetryBoundary/write_and_decision (0.00s)
+        plan_blocked_wait_retry_test.go:82: allowed=false, refusal=""
+        plan_blocked_wait_retry_test.go:93: held reply consumed or wait changed: err=<nil>
+    --- FAIL: TestPlanWorkflow_OpenWaitHoldRetryBoundary/write_and_lifecycle (0.00s)
+        plan_blocked_wait_retry_test.go:82: allowed=false, refusal=""
+        plan_blocked_wait_retry_test.go:93: held reply consumed or wait changed: err=<nil>
+FAIL
+FAIL	github.com/cloudvane/litefactory/internal/planbrief	0.427s
+FAIL
