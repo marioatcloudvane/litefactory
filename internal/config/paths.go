@@ -166,3 +166,6 @@ func (p Paths) ImplementScratchDir() string { return p.home + "-implement" }
 // FactoryLibraryDir holds the installed factory library: one directory per
 // installed digest and the "current" file naming the one the daemon reads.
 func (p Paths) FactoryLibraryDir() string { return filepath.Join(p.home, "factory") }
+
+// AdvisoryWorkspacesDir holds private review evidence outside the denied factory home.
+func (p Paths) AdvisoryWorkspacesDir() string { return p.home + "-advisory" }
