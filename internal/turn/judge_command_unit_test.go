@@ -23,7 +23,7 @@ func TestJudgeOptionsQuotedLiteralSettings(t *testing.T) {
 func TestJudgeOptionsRejectAmbiguousSettings(t *testing.T) {
 	for _, text := range []string{
 		`--agent codex --agent=claude`, `--focus a --focus b`, `--unknown value`,
-		`--agent`, `--focus --target x`, `--target=""`, `--focus 'unclosed`,
+		`--agent`, `--focus --target x`, `--target=""`,
 		`--agent shell`, `--focus a extra`, `extra --focus a`, strings.Repeat("x", 16385),
 	} {
 		t.Run(text[:min(len(text), 48)], func(t *testing.T) {
@@ -36,10 +36,17 @@ func TestJudgeOptionsRejectAmbiguousSettings(t *testing.T) {
 
 func TestJudgeOptionsFreeTextBecomesFocus(t *testing.T) {
 	for text, focus := range map[string]string{
+		`--agent codex Is the owner's scope covered?`:    "Is the owner's scope covered?",
+		`don't change it because it's bounded`:           "don't change it because it's bounded",
+		`Check  "quoted text"	verbatim`:                  "Check  \"quoted text\"\tverbatim",
+		`--focus 'unclosed`:                              "'unclosed",
+		`--focus "owner's request"`:                      "owner's request",
+		`--focus='owner's request'`:                      "owner's request",
+		`--focus='don't change it because it's bounded'`: "don't change it because it's bounded",
 		`this`:                                "this",
 		`free text`:                           "free text",
 		`check the evidence --agent codex`:    "check the evidence",
-		`--target=result:1:1:d "quoted" tail`: "quoted tail",
+		`--target=result:1:1:d "quoted" tail`: `"quoted" tail`,
 	} {
 		got, err := ParseJudgeOptions(text)
 		if err != nil || got.Focus != focus {
