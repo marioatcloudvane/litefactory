@@ -16,8 +16,8 @@ import (
 
 // SourceDir is the absolute path of teams/source/factory in this checkout.
 func SourceDir() string {
-	// Trimmed builds omit the checkout prefix from runtime.Caller paths.
-	// Go tests start in their package directory, so locate the checkout first.
+	// With -trimpath, runtime.Caller reports a module path, not a disk path.
+	// Go tests start inside their package, so find the checkout from there.
 	if wd, err := os.Getwd(); err == nil {
 		for dir := wd; ; dir = filepath.Dir(dir) {
 			if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
