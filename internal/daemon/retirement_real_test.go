@@ -33,6 +33,14 @@ func TestRetirementRealPreservation(t *testing.T) {
 		{"staged", "kept", "kept", "kept", "local_files"},
 		{"untracked", "kept", "kept", "kept", "local_files"},
 		{"ignored", "kept", "kept", "kept", "local_files"},
+		{"build_cache_output", "would_remove", "would_remove", "would_remove", ""},
+		{"env", "kept", "kept", "kept", "local_files"},
+		{"claude_settings", "kept", "kept", "kept", "local_files"},
+		{"build_and_env", "kept", "kept", "kept", "local_files"},
+		{"harness_and_settings", "kept", "kept", "kept", "local_files"},
+		{"aiteam_notes", "kept", "kept", "kept", "local_files"},
+		{"nested_cache", "kept", "kept", "kept", "local_files"},
+		{"untracked_build", "kept", "kept", "kept", "local_files"},
 		{"ignored_dir_with_file", "kept", "kept", "kept", "local_files"},
 		{"empty_ignored_dir", "would_remove", "would_remove", "would_remove", ""},
 		{"generated_validation_logs", "would_remove", "would_remove", "would_remove", ""},
@@ -81,6 +89,37 @@ func TestRetirementRealPreservation(t *testing.T) {
 				r.GitIn(path, "add", "staged.txt")
 			case "untracked":
 				write("untracked.txt")
+			case "build_cache_output", "env", "claude_settings", "build_and_env", "harness_and_settings", "aiteam_notes", "nested_cache", "untracked_build":
+				files := map[string][]string{
+					"build_cache_output": {
+						"node_modules/pkg/index.js", ".next/cache/build", "__pycache__/m.pyc",
+						".pytest_cache/README.md", ".venv/bin/python", "tsconfig.tsbuildinfo",
+						"next-env.d.ts", ".DS_Store", ".cache/ms-playwright/browser",
+						".claude/.cc-writes/run", ".aiteam/session/.claude/.cc-writes/run",
+						"app/node_modules/pkg/index.js", "app/.next/cache/build", "api/__pycache__/m.pyc",
+						"api/.pytest_cache/README.md", "api/.venv/bin/python", "app/tsconfig.tsbuildinfo",
+						"app/next-env.d.ts", "app/.DS_Store",
+					},
+					"env":                  {".env"},
+					"claude_settings":      {".claude/settings.local.json"},
+					"build_and_env":        {"node_modules/pkg/index.js", ".env"},
+					"harness_and_settings": {".claude/.cc-writes/run", ".claude/settings.local.json"},
+					"aiteam_notes":         {".aiteam/session/.claude/.cc-writes/run", ".aiteam/session/notes"},
+					"nested_cache":         {"api/.cache/owner-data"},
+					"untracked_build":      {"node_modules/pkg/index.js"},
+				}
+				if tc.name != "untracked_build" {
+					exclude := "node_modules/\n.next/\n__pycache__/\n.pytest_cache/\n.venv/\n*.tsbuildinfo\nnext-env.d.ts\n.DS_Store\n.cache/\n.claude/\n.aiteam/\n.env\n"
+					if err := os.WriteFile(filepath.Join(r.Dir, ".git", "info", "exclude"), []byte(exclude), 0600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				for _, name := range files[tc.name] {
+					if err := os.MkdirAll(filepath.Dir(filepath.Join(path, name)), 0700); err != nil {
+						t.Fatal(err)
+					}
+					write(name)
+				}
 			case "ignored":
 				if err := os.WriteFile(filepath.Join(r.Dir, ".git", "info", "exclude"), []byte("ignored.txt\n"), 0600); err != nil {
 					t.Fatal(err)

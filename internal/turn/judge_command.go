@@ -22,50 +22,34 @@ func ParseJudgeOptions(text string) (JudgeCommandOptions, error) {
 	if len(text) > 16384 {
 		return out, errors.New("judge settings exceed 16384 bytes")
 	}
-	var words []string
-	var word strings.Builder
-	var quote rune
-	active := false
-	for _, r := range text {
-		if quote != 0 {
-			if r == quote {
-				quote = 0
-			} else {
-				word.WriteRune(r)
-			}
-			active = true
-			continue
-		}
-		if r == '\'' || r == '"' {
-			quote = r
-			active = true
-			continue
-		}
-		if unicode.IsSpace(r) {
-			if active {
-				words = append(words, word.String())
-				word.Reset()
-				active = false
-			}
-			continue
-		}
-		word.WriteRune(r)
-		active = true
-	}
-	if quote != 0 {
-		return out, errors.New("judge settings contain an unclosed quote")
-	}
-	if active {
-		words = append(words, word.String())
-	}
+	// Only setting values interpret wrapping quotes. Free text stays literal.
+	runes := []rune(text)
 	seen := map[string]bool{}
 	var free []string
-	for i := 0; i < len(words); i++ {
-		if !strings.HasPrefix(words[i], "--") {
-			free = append(free, words[i])
+	freeStart := -1
+	for i := 0; i < len(runes); {
+		if unicode.IsSpace(runes[i]) {
+			i++
 			continue
 		}
-		name, value, equal := strings.Cut(words[i], "=")
+		start := i
+		for i < len(runes) && !unicode.IsSpace(runes[i]) && runes[i] != '=' {
+			i++
+		}
+		name := string(runes[start:i])
+		if !strings.HasPrefix(name, "--") {
+			if freeStart < 0 {
+				freeStart = start
+			}
+			for i < len(runes) && !unicode.IsSpace(runes[i]) {
+				i++
+			}
+			continue
+		}
+		if freeStart >= 0 {
+			free = append(free, strings.TrimSpace(string(runes[freeStart:start])))
+			freeStart = -1
+		}
 		switch name {
 		case "--target", "--agent", "--model", "--thinking", "--focus":
 		default:
@@ -75,13 +59,19 @@ func ParseJudgeOptions(text string) (JudgeCommandOptions, error) {
 			return out, fmt.Errorf("duplicate judge setting %s", name)
 		}
 		seen[name] = true
-		if !equal {
+		equal := i < len(runes) && runes[i] == '='
+		if equal {
 			i++
-			if i >= len(words) || strings.HasPrefix(words[i], "--") {
+		} else {
+			for i < len(runes) && unicode.IsSpace(runes[i]) {
+				i++
+			}
+			if i == len(runes) || strings.HasPrefix(string(runes[i:]), "--") {
 				return out, fmt.Errorf("judge setting %s requires a value", name)
 			}
-			value = words[i]
 		}
+		value, end := judgeSettingValue(runes, i)
+		i = end
 		if strings.TrimSpace(value) == "" {
 			return out, fmt.Errorf("judge setting %s requires a value", name)
 		}
@@ -98,6 +88,9 @@ func ParseJudgeOptions(text string) (JudgeCommandOptions, error) {
 			out.Focus = value
 		}
 	}
+	if freeStart >= 0 {
+		free = append(free, strings.TrimSpace(string(runes[freeStart:])))
+	}
 	if len(free) > 0 {
 		if seen["--focus"] {
 			return out, errors.New("duplicate judge focus: give free text or --focus, not both")
@@ -108,4 +101,21 @@ func ParseJudgeOptions(text string) (JudgeCommandOptions, error) {
 		return out, errors.New("judge agent must be claude, codex or other")
 	}
 	return out, nil
+}
+
+// judgeSettingValue removes wrapping quotes only when a matching quote ends
+// the value. Unmatched quotes and apostrophes within a value remain literal.
+func judgeSettingValue(text []rune, start int) (string, int) {
+	if start < len(text) && (text[start] == '\'' || text[start] == '"') {
+		for i := start + 1; i < len(text); i++ {
+			if text[i] == text[start] && (i+1 == len(text) || unicode.IsSpace(text[i+1])) {
+				return string(text[start+1 : i]), i + 1
+			}
+		}
+	}
+	end := start
+	for end < len(text) && !unicode.IsSpace(text[end]) {
+		end++
+	}
+	return string(text[start:end]), end
 }
