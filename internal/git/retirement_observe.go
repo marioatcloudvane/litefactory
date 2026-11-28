@@ -221,8 +221,8 @@ var retirementGeneratedIgnored = []string{
 
 // retirementLocalWork reports whether `git status --porcelain -z` output holds
 // local work. Tracked, staged, untracked and ordinary ignored entries count.
-// An ignored entry does not count when it is factory-generated or a directory
-// containing no non-directory entries.
+// An ignored entry does not count when it contains only approved generated
+// output or empty directories.
 func retirementLocalWork(root, status string) (bool, error) {
 	entries := strings.Split(status, "\x00")
 	for i := 0; i < len(entries); i++ {
@@ -260,17 +260,22 @@ func retirementIgnorable(root, name string) (bool, error) {
 		}
 	}
 	dir := filepath.Join(root, filepath.FromSlash(clean))
-	info, err := os.Lstat(dir)
-	if err != nil {
-		return false, err
-	}
-	if !info.IsDir() {
-		return false, nil
-	}
 	errHasContent := errors.New("directory has content")
-	err = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, walkErr error) error {
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
+		}
+		relative, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		// Walk ignored parents too: Git may collapse .claude or .aiteam
+		// into one entry that contains both harness output and owner files.
+		if retirementBuildOutput(filepath.ToSlash(relative), d) {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
 		}
 		if !d.IsDir() {
 			return errHasContent
@@ -281,4 +286,37 @@ func retirementIgnorable(root, name string) (bool, error) {
 		return false, nil
 	}
 	return err == nil, err
+}
+
+// retirementBuildOutput applies only to ignored entries. Directory names match
+// at any depth, except .cache, which is allowed only at the repository root.
+// Symlinks are not followed or classified as generated files.
+func retirementBuildOutput(name string, d fs.DirEntry) bool {
+	if !d.IsDir() && !d.Type().IsRegular() {
+		return false
+	}
+	parts := strings.Split(name, "/")
+	dirs := parts
+	if !d.IsDir() {
+		dirs = parts[:len(parts)-1]
+	}
+	for i, part := range dirs {
+		switch part {
+		case "node_modules", ".next", "__pycache__", ".pytest_cache", ".venv":
+			return true
+		case ".cache":
+			if i == 0 {
+				return true
+			}
+		case ".cc-writes":
+			if i > 0 && dirs[i-1] == ".claude" {
+				return true
+			}
+		}
+	}
+	if d.IsDir() {
+		return false
+	}
+	base := parts[len(parts)-1]
+	return base == "next-env.d.ts" || base == ".DS_Store" || strings.HasSuffix(base, ".tsbuildinfo")
 }

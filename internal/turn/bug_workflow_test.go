@@ -50,42 +50,52 @@ func claimBugReply(t *testing.T, f *fixture, instance store.GraphInstance, autho
 // shipping review, a non-owner's "ship" is refused, and only the owner's
 // exact "ship" merges and closes.
 func TestBugFixShipsOnlyOnTheOwnersShip(t *testing.T) {
-	calls := 0
-	checkout := ""
-	runner := lifecycleMCPHost(func(_ context.Context, req agent.Request) (*agent.RunResult, error) {
-		calls++
-		checkout = req.WorktreePath
-		if req.Graph == nil || req.Mode != "bug" {
-			t.Fatalf("not a Bug graph invocation: %+v", req.Graph)
-		}
-		mustProgress(t, os.WriteFile(filepath.Join(checkout, "save_test.go"), []byte("package save\n"), 0600))
-		submitLiveResult(t, req, bugFixedJSON)
-		return &agent.RunResult{Outcome: agent.OutcomeSucceeded, FinishedAt: time.Now()}, nil
-	})
-	f, _, req := assembledBugFixture(t, runner)
-	remote := &graphDeliveryForge{issue: github.Issue{ID: 123, Number: 123, State: "open"}}
-	code := checkoutDeliveryForge{graphDeliveryForge: remote, checkout: &checkout}
-	f.opts.DeliveryCode, f.opts.DeliveryTickets = code, code
-	_, err := Execute(t.Context(), f.opts, req)
-	mustProgress(t, err)
-	instance := bugInstance(t, f)
-	wait, err := f.db.GetGraphOwnerWait(t.Context(), instance.ID)
-	mustProgress(t, err)
-	intent, err := f.db.GetGraphComment(t.Context(), wait.DeliveryKey)
-	mustProgress(t, err)
-	if calls != 1 || wait.State != "waiting" || intent.Kind != "review" || remote.merges != 0 || remote.closes != 0 {
-		t.Fatalf("fix did not reach the shipping review: calls=%d wait=%+v kind=%s merges=%d", calls, wait, intent.Kind, remote.merges)
-	}
-	if _, err := claimBugReply(t, f, instance, 8, testComment+1, "ship"); err == nil {
-		t.Fatal("a non-owner's ship was claimed")
-	}
-	reply, err := claimBugReply(t, f, instance, 7, testComment+2, "ship")
-	mustProgress(t, err)
-	req.Trigger.CommentID, req.Trigger.Body, req.Command = reply.CommentID, reply.Body, ParseCommand(reply.Body)
-	_, err = Execute(t.Context(), f.opts, req)
-	mustProgress(t, err)
-	if remote.merges != 1 || remote.closes != 1 || calls != 1 || bugInstance(t, f).Status != store.GraphSucceeded {
-		t.Fatalf("ship did not deliver: merges=%d closes=%d calls=%d", remote.merges, remote.closes, calls)
+	for _, body := range []string{"ship", reportedShipBatch} {
+		t.Run(body, func(t *testing.T) {
+			calls := 0
+			checkout := ""
+			runner := lifecycleMCPHost(func(_ context.Context, req agent.Request) (*agent.RunResult, error) {
+				calls++
+				if calls > 1 {
+					t.Fatal("shipping approval restarted the Bug agent")
+				}
+				checkout = req.WorktreePath
+				if req.Graph == nil || req.Mode != "bug" {
+					t.Fatalf("not a Bug graph invocation: %+v", req.Graph)
+				}
+				mustProgress(t, os.WriteFile(filepath.Join(checkout, "save_test.go"), []byte("package save\n"), 0600))
+				submitLiveResult(t, req, bugFixedJSON)
+				return &agent.RunResult{Outcome: agent.OutcomeSucceeded, FinishedAt: time.Now()}, nil
+			})
+			f, _, req := assembledBugFixture(t, runner)
+			if body == reportedShipBatch {
+				f.opts.ResearchReporter.forge = linearDeliveryPoster{f.opts.ResearchReporter.forge}
+			}
+			remote := &graphDeliveryForge{issue: github.Issue{ID: 123, Number: 123, State: "open"}}
+			code := checkoutDeliveryForge{graphDeliveryForge: remote, checkout: &checkout}
+			f.opts.DeliveryCode, f.opts.DeliveryTickets = code, code
+			_, err := Execute(t.Context(), f.opts, req)
+			mustProgress(t, err)
+			instance := bugInstance(t, f)
+			wait, err := f.db.GetGraphOwnerWait(t.Context(), instance.ID)
+			mustProgress(t, err)
+			intent, err := f.db.GetGraphComment(t.Context(), wait.DeliveryKey)
+			mustProgress(t, err)
+			if calls != 1 || wait.State != "waiting" || intent.Kind != "review" || remote.merges != 0 || remote.closes != 0 {
+				t.Fatalf("fix did not reach the shipping review: calls=%d wait=%+v kind=%s merges=%d", calls, wait, intent.Kind, remote.merges)
+			}
+			if _, err := claimBugReply(t, f, instance, 8, testComment+1, "ship"); err == nil {
+				t.Fatal("a non-owner's ship was claimed")
+			}
+			reply, err := claimBugReply(t, f, instance, 7, testComment+2, body)
+			mustProgress(t, err)
+			req.Trigger.CommentID, req.Trigger.Body, req.Command = reply.CommentID, reply.Body, ParseCommand(reply.Body)
+			_, err = Execute(t.Context(), f.opts, req)
+			mustProgress(t, err)
+			if remote.merges != 1 || remote.closes != 1 || calls != 1 || bugInstance(t, f).Status != store.GraphSucceeded {
+				t.Fatalf("ship did not deliver: merges=%d closes=%d calls=%d", remote.merges, remote.closes, calls)
+			}
+		})
 	}
 }
 

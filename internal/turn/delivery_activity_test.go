@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/cloudvane/litefactory/internal/graphexec"
+	"github.com/cloudvane/litefactory/internal/linear"
 	"github.com/cloudvane/litefactory/internal/teamsource"
 	"github.com/cloudvane/litefactory/internal/teamsource/teamsourcetest"
 	"io/fs"
@@ -48,8 +49,21 @@ func (f checkoutDeliveryForge) ListDeliveryPRs(ctx context.Context, repo github.
 	return f.graphDeliveryForge.ListDeliveryPRs(ctx, repo, branch)
 }
 
+// Exercise the wire body used by Linear while retaining the raw candidate.
+type linearDeliveryPoster struct{ Poster }
+
+func (p linearDeliveryPoster) PostComment(ctx context.Context, repo github.Repo, issue int, body redact.Body) (github.Comment, error) {
+	encoded, err := redact.New(redact.Options{Environ: []string{}}).Apply(ctx, linear.EncodeContent(body.String()), github.CommentSizeLimit)
+	if err != nil {
+		return github.Comment{}, err
+	}
+	return p.Poster.PostComment(ctx, repo, issue, encoded)
+}
+
+const reportedShipBatch = "Owner comment 4503599629591311 (2026-11-17T05:58:21Z):\nship\n\nOwner comment 4503599629591313 (2026-11-16T21:54:01Z):\nShip"
+
 func TestDeliveryWaitsForExactOwnerReview(t *testing.T) {
-	for _, reply := range []string{"ship", "ship it!", "Ship It", " SHIP. ", "ship please", "don't ship", "ship it later", "shipit", "changed head", "changed base", "changed PR", "retry close", "interrupted ship"} {
+	for _, reply := range []string{"batched ship", "ship", "ship it!", "Ship It", " SHIP. ", "ship please", "don't ship", "ship it later", "shipit", "changed head", "changed base", "changed PR", "retry close", "interrupted ship"} {
 		t.Run(reply, func(t *testing.T) {
 			calls := 0
 			checkout := ""
@@ -70,13 +84,19 @@ func TestDeliveryWaitsForExactOwnerReview(t *testing.T) {
 				}
 				return &agent.RunResult{Outcome: agent.OutcomeSucceeded, FinishedAt: time.Now()}, nil
 			})
-			f, _, req := assembledSpikeFixture(t, runner)
+			f, forge, req := assembledSpikeFixture(t, runner)
+			if reply == "batched ship" {
+				f.opts.ResearchReporter.forge = linearDeliveryPoster{f.opts.ResearchReporter.forge}
+			}
 			f.opts.WorkflowSource = deliveryWorkflowSource
 			remote := &graphDeliveryForge{issue: github.Issue{ID: 123, Number: 123, State: "open"}}
 			code := checkoutDeliveryForge{graphDeliveryForge: remote, checkout: &checkout}
 			f.opts.DeliveryCode, f.opts.DeliveryTickets = code, code
 			_, err := Execute(t.Context(), f.opts, req)
 			mustProgress(t, err)
+			if reply == "batched ship" && !strings.Contains(spikeLastBody(forge), "+++ Factory metadata") {
+				t.Fatal("review was not Linear encoded")
+			}
 			instance := spikeInstance(t, f)
 			wait, err := f.db.GetGraphOwnerWait(t.Context(), instance.ID)
 			mustProgress(t, err)
@@ -94,6 +114,9 @@ func TestDeliveryWaitsForExactOwnerReview(t *testing.T) {
 				t.Fatal("review omitted prepared commit")
 			}
 			body := reply
+			if reply == "batched ship" {
+				body = reportedShipBatch
+			}
 			if reply == "interrupted ship" {
 				body = "ship it!"
 			}
@@ -208,7 +231,7 @@ func TestDeliveryWaitsForExactOwnerReview(t *testing.T) {
 				return
 			}
 			switch reply {
-			case "ship", "ship it!", "Ship It", " SHIP. ", "retry close":
+			case "batched ship", "ship", "ship it!", "Ship It", " SHIP. ", "retry close":
 				if remote.merges != 1 || remote.closes != 1 || calls != 1 {
 					t.Fatalf("shipping failed merges=%d closes=%d calls=%d", remote.merges, remote.closes, calls)
 				}
