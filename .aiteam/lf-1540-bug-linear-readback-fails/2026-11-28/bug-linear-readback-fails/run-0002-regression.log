@@ -1,0 +1,3 @@
+Command: go test -count=1 -race -timeout=2m ./internal/linear -run TestContentEquivalentStoryTableDiagramBreaks|TestUpdateContentNormalizedReadback
+ok  	github.com/cloudvane/litefactory/internal/linear	1.763s
+Exit: 0
