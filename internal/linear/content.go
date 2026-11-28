@@ -267,6 +267,11 @@ func comparableContent(body string) string {
 		// in a story line it is compared as one token, not as unknown HTML.
 		if story && fence == "" && next == "" && !managedMarker(line) {
 			line = storyLineBreak.ReplaceAllString(line, "<br>")
+			// Linear stores table-cell breaks as numeric newlines (#1540).
+			// Keep them in the row; decoding to LF would split the table.
+			if strings.HasPrefix(line, "|") {
+				line = strings.ReplaceAll(line, "&#10;", "<br>")
+			}
 			lines[i] = line
 		}
 		probe := contentLinkDestination.ReplaceAllString(line, "]()")
