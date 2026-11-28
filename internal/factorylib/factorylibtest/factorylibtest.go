@@ -16,6 +16,18 @@ import (
 
 // SourceDir is the absolute path of teams/source/factory in this checkout.
 func SourceDir() string {
+	// Trimmed builds omit the checkout prefix from runtime.Caller paths.
+	// Go tests start in their package directory, so locate the checkout first.
+	if wd, err := os.Getwd(); err == nil {
+		for dir := wd; ; dir = filepath.Dir(dir) {
+			if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+				return filepath.Join(dir, "teams", "source", "factory")
+			}
+			if filepath.Dir(dir) == dir {
+				break
+			}
+		}
+	}
 	_, file, _, _ := runtime.Caller(0)
 	return filepath.Join(filepath.Dir(file), "..", "..", "..", "teams", "source", "factory")
 }
