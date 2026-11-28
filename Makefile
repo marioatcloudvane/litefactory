@@ -175,6 +175,7 @@ RACE_TESTS_store := \
 	TestWorkflowBoundaryAmbiguousPriorEvidenceStops \
 	TestWorkflowBoundaryWorktreeCleanupRetainsAdmission
 RACE_TESTS_turn := \
+	TestAdvisoryRecoveryRejectsFIFOWithoutBlockingOpeners \
 	TestAdvisoryRecoveryPreservesActiveAndUnexpired \
 	TestAdvisoryDiscoveryLockCancellation \
 	TestAdvisoryConcurrentOpen \
