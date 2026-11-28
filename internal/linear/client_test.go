@@ -557,8 +557,11 @@ func TestUpdateContentNormalizedReadback(t *testing.T) {
 	marExpected, marObserved := mar12Pair(t)
 	metadata := "\n<!-- lf:plan-content v=1 data={} -->"
 	storyExpected, storyObserved := storyEscapedProsePair()
+	diagramExpected, diagramObserved := storyTableDiagramPair()
 	for _, tt := range []struct{ name, written, observed, title, failure string }{
 		{name: "MAR-12", written: marExpected, observed: marObserved},
+		{name: "table diagram breaks", written: diagramExpected, observed: diagramObserved},
+		{name: "table diagram edited", written: diagramExpected, observed: strings.Replace(diagramObserved, "Inspect identities", "Delete identities", 1), failure: "conflict"},
 		{name: "story escaped prose", written: storyExpected, observed: storyObserved},
 		{name: "story escaped prose changed", written: storyExpected, observed: strings.Replace(storyObserved, "Incoming", "Outgoing", 1), failure: "conflict"},
 		{name: "CRLF", written: "a\r\nb", observed: "a\nb"},
