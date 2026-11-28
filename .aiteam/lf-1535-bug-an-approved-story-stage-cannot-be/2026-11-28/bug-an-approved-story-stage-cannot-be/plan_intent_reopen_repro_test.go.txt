@@ -1,0 +1,45 @@
+package turn
+
+import "testing"
+
+func TestPlanTechnicalIntentUpdateReopensStory1535(t *testing.T) {
+	changing := false
+	f, _, base, _, _ := graphPlanFixtureWithForge(t, "agent", func(a *graphPlanAnswer) {
+		if changing && a.Stage == "technical" {
+			a.Request.Draft.Problem = "Existing logins receive explicit migrated grants."
+			a.Request.ChangedSections = append(a.Request.ChangedSections, "intent")
+		}
+	})
+	executeGraphPlan(t, f, base)
+	executeGraphPlan(t, f, graphPlanApprove(t, f, base, base.Trigger.CommentID+1))
+	changing = true
+	executeGraphPlan(t, f, asStoryTask(t, f, nextTrigger(base, 9971, "Revise the story intent to explicit migrated grants"), "story-001"))
+	after := graphPlanState(t, f).Stories[0]
+	if after.Stage != "story" || after.Approvals["story"] != "" || after.Wait == nil || after.Wait.Stage != "story" || after.Draft.Problem != "Existing logins receive explicit migrated grants." {
+		t.Fatalf("technical intent update did not reopen story review: %+v", after)
+	}
+}
+
+func TestPlanIntentReplyReopensApprovedStory1535(t *testing.T) {
+	f, _, base, _, _ := graphPlanFixtureWithForge(t, "agent")
+	executeGraphPlan(t, f, base)
+	executeGraphPlan(t, f, graphPlanApprove(t, f, base, base.Trigger.CommentID+1))
+	before := graphPlanState(t, f).Stories[0]
+	if before.Stage != "technical" || before.Approvals["story"] == "" {
+		t.Fatal("fixture must have an approved story at technical review")
+	}
+	for _, body := range []string{
+		"Bring the story text of story-001 in line: existing logins receive explicit migrated grants.",
+		"Revise the story stage of story-001 now: existing logins receive explicit migrated grants.",
+		"Change the intent of story-001 (story stage; reopen it): existing logins receive explicit migrated grants.",
+	} {
+		t.Run(body, func(t *testing.T) {
+			req := asStoryTask(t, f, nextTrigger(base, 9970, body), "story-001")
+			r := &planGraphRuntime{opts: f.opts, req: req, parentRef: f.ref(), story: "story-001", discussion: true}
+			mustProgress(t, r.selectStory(t.Context()))
+			if r.stage != "story" {
+				t.Errorf("intent-change reply selected %q stage, want story", r.stage)
+			}
+		})
+	}
+}
