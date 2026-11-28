@@ -21,6 +21,41 @@ type reviewedReturnContext struct {
 	Frozen []store.ApprovedStoryRevision
 }
 
+// reviewedReturnReference is deliberately separate from the retained database
+// record: its Context holds the full assessment and must never enter a prompt.
+type reviewedReturnReference struct {
+	InstanceID     int64  `json:"instance_id"`
+	Commit         string `json:"commit"`
+	ReportRevision string `json:"report_revision"`
+	Explanation    string `json:"explanation"`
+}
+
+func reviewedReturnPromptReference(r store.ValidateReturn) *reviewedReturnReference {
+	return &reviewedReturnReference{InstanceID: r.InstanceID, Commit: r.Commit,
+		ReportRevision: r.ReportRevision, Explanation: r.Explanation}
+}
+
+func reviewedReturnAllocationPrompt(r store.ValidateReturn) ([]byte, error) {
+	var retained reviewedReturnContext
+	if err := json.Unmarshal([]byte(r.Context), &retained); err != nil {
+		return nil, fmt.Errorf("read retained return context: %w", err)
+	}
+	var stories []implementContextDependency
+	for _, story := range retained.Frozen {
+		stories = append(stories, implementContextDependency{Key: story.Key, Title: story.Title})
+	}
+	// Match returnSelection's fallback for returns without frozen revisions.
+	if len(stories) == 0 {
+		for _, story := range retained.State.Stories {
+			stories = append(stories, implementContextDependency{Key: story.Story})
+		}
+	}
+	return json.Marshal(struct {
+		*reviewedReturnReference
+		Stories []implementContextDependency `json:"stories"`
+	}{reviewedReturnPromptReference(r), stories})
+}
+
 // returnSelection validates optional advice against the exact retained frozen
 // set. Missing or unusable advice selects a unique named story, then plan order.
 func returnSelection(r store.ValidateReturn, advice []agentresult.ReturnAllocation) ([]agentresult.ReturnAllocation, string, error) {
