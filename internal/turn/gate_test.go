@@ -344,10 +344,13 @@ func TestTurnImposesNoAmbientDeadline(t *testing.T) {
 			if name == "SyncDoctorBranch" && forbidden == "WithTimeout" {
 				continue
 			}
-			// Advisory judging captures repository evidence before starting its
-			// shared provider budget. Only the isolated launches use that context;
-			// it never encloses a git command or a clone-gate acquisition.
-			if name == "JudgeService.Execute" && forbidden == "WithTimeout" {
+			// Advisory judging has an admitted run budget; private evidence
+			// allocation, recovery and failed-checkout cleanup also have bounded
+			// maintenance contexts. These paths operate on disposable evidence,
+			// never acquire a task clone gate, and never wrap an ordinary turn's
+			// fetch, merge or push critical section.
+			if forbidden == "WithTimeout" && (name == "JudgeService.Execute" ||
+				name == "openAdvisoryWorkspace" || name == "judgeWorkspace.close" || name == "judgeWorkspace.checkout") {
 				continue
 			}
 			// The Validate reporter's lf_budget bounds its read-only agent run

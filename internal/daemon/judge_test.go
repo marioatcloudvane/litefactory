@@ -123,15 +123,7 @@ func TestJudgeOwnerBareCommandDurableAdvisory(t *testing.T) {
 		t.Fatal(err)
 	}
 	runner := &controlledJudge{}
-	brokerHome, err := os.MkdirTemp(testutil.ShortTempRoot(), "lf-jtest-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(brokerHome) })
-	brokerHome, err = filepath.EvalSymlinks(brokerHome)
-	if err != nil {
-		t.Fatal(err)
-	}
+	brokerHome := judgeAdvisoryTestHome(t)
 	service := &turn.JudgeService{Library: factorylibtest.Library(t), DB: f.db, Config: cfg, Providers: map[agent.Kind]agent.JudgeRunner{agent.Kind("claude"): runner}, Paths: config.NewPaths(brokerHome), Executable: "/usr/bin/false", Redactor: redact.New(redact.Options{Logger: f.logger})}
 	f.daemon = newJudgeDaemon(t, w, origin, service)
 	f.plantCursor()
@@ -237,15 +229,7 @@ func TestJudgeNonOwnerDoesNotLaunchAdvisory(t *testing.T) {
 		t.Fatal(err)
 	}
 	runner := &controlledJudge{}
-	brokerHome, err := os.MkdirTemp(testutil.ShortTempRoot(), "lf-jtest-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(brokerHome) })
-	brokerHome, err = filepath.EvalSymlinks(brokerHome)
-	if err != nil {
-		t.Fatal(err)
-	}
+	brokerHome := judgeAdvisoryTestHome(t)
 	service := &turn.JudgeService{Library: factorylibtest.Library(t), DB: f.db, Config: cfg, Providers: map[agent.Kind]agent.JudgeRunner{agent.Kind("claude"): runner}, Paths: config.NewPaths(brokerHome), Executable: "/usr/bin/false", Redactor: redact.New(redact.Options{Logger: f.logger})}
 	f.daemon = newJudgeDaemon(t, w, origin, service)
 	f.plantCursor()
@@ -330,15 +314,7 @@ func TestJudgeAmbiguousPublicationRemainsPendingWithoutRerun(t *testing.T) {
 		t.Fatal(err)
 	}
 	runner := &controlledJudge{}
-	brokerHome, err := os.MkdirTemp(testutil.ShortTempRoot(), "lf-jtest-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(brokerHome) })
-	brokerHome, err = filepath.EvalSymlinks(brokerHome)
-	if err != nil {
-		t.Fatal(err)
-	}
+	brokerHome := judgeAdvisoryTestHome(t)
 	service := &turn.JudgeService{Library: factorylibtest.Library(t), DB: f.db, Config: cfg, Providers: map[agent.Kind]agent.JudgeRunner{agent.Kind("claude"): runner}, Paths: config.NewPaths(brokerHome), Executable: "/usr/bin/false", Redactor: redact.New(redact.Options{Logger: f.logger})}
 	f.daemon = newJudgeDaemon(t, w, origin, service)
 	f.plantCursor()
@@ -410,4 +386,33 @@ func TestJudgeAmbiguousPublicationRemainsPendingWithoutRerun(t *testing.T) {
 	if err != nil || !found || pending.Completed {
 		t.Fatalf("ambiguous publication incorrectly completed: %+v %t %v", pending, found, err)
 	}
+}
+
+func judgeAdvisoryTestHome(t *testing.T) string {
+	t.Helper()
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	evidence, err := os.MkdirTemp(cwd, ".advisory-fixture-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	home, err := os.MkdirTemp(testutil.ShortTempRoot(), "lfa-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	home, err = filepath.EvalSymlinks(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = os.Remove(home + "-advisory")
+		_ = os.RemoveAll(home)
+		_ = os.RemoveAll(evidence)
+	})
+	if err = os.Symlink(evidence, home+"-advisory"); err != nil {
+		t.Fatal(err)
+	}
+	return home
 }

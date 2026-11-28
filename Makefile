@@ -175,6 +175,9 @@ RACE_TESTS_store := \
 	TestWorkflowBoundaryAmbiguousPriorEvidenceStops \
 	TestWorkflowBoundaryWorktreeCleanupRetainsAdmission
 RACE_TESTS_turn := \
+	TestAdvisoryRecoveryPreservesActiveAndUnexpired \
+	TestAdvisoryDiscoveryLockCancellation \
+	TestAdvisoryConcurrentOpen \
 	TestTaskAdvisoryRunnerBoundBrokerAndLostReplyRecovery \
 	TestPlanParallelGrowthReselectsInvalidatedStage \
 	TestPlanParallelCachedProjectionRechecksGuards \

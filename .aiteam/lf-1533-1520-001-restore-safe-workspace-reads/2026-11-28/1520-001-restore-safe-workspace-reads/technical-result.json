@@ -1,0 +1,113 @@
+{
+  "result": {
+    "outcome": "completed",
+    "comment": "The architecture moves advisory evidence into private workspaces outside denied temporary roots and reuses the existing judge transport for all three callers. It keeps permissions narrow, rejects unsafe path layouts and adds expiry-based cleanup that protects active runs and removes worktree registrations. I rejected broader read grants because they would expose unrelated private state. The prompt and saved-result contracts remain unchanged. Repository inspection and provider documentation support the design; native enforcement and a useful saved Plan verdict still need the planned live checks. One existing Go-side instruction-string standards violation is recorded for operator disposition. The owner reviews this architecture at the technical gate; acceptance shaping follows through its own gate.",
+    "payload": {
+      "plan": {
+        "storyrequest": {
+          "operation": "update",
+          "draft": {
+            "key": "story-001",
+            "name": "Restore safe workspace reads for Codex advisory runs",
+            "user_story": {
+              "actor": "Litefactory owner using Codex for judge, task advisory or brainstorm runs",
+              "want": "each run to read the repository snapshot and context prepared for it while private data stays blocked",
+              "benefit": "receive useful assessments based on the supplied evidence without exposing secrets or other runs",
+              "notes": [
+                "Covers: O-01, O-02, O-03, O-04, O-05",
+                "Assumption: macOS is the reported failure environment; the same separation of allowed and denied locations must hold on Linux.",
+                "Assumption: a real verdict means the judge can assess its supplied evidence; it does not require a favorable verdict."
+              ]
+            },
+            "problem": "Codex advisory runs can be blocked from reading the evidence that Litefactory prepared for them. The judge can then report that it is unable to assess instead of giving a verdict. Task advisory and brainstorm runs share the affected setup. Restoring those reads must preserve privacy and avoid leaving abandoned workspaces behind.",
+            "in_scope": [
+              "Restore judge access to its pinned repository snapshot and both prepared context documents so it can return a real verdict.",
+              "Restore equivalent evidence access for Codex task advisory and brainstorm-scan runs.",
+              "Keep required readable locations outside every denied location, without relying on which permission rule takes precedence.",
+              "Clean abandoned workspaces older than one run limit on the next workspace opening or daemon start; preserve cleanup after normal runs.",
+              "Include regression proof of the broken and restored permission boundary, opt-in verification with real Codex, and an owner check of a saved Plan judge run after deployment."
+            ],
+            "not_in_scope": [
+              "N-01 Making `git` commands work inside the judge checkout is out of scope (agent's call)\nThe checkout is a git worktree whose `.git` points into the clone under `$LF_HOME`; the profile does not grant that, so `git log` there fails. Granting it would expose the clone's git directory and config. File reads (cat, rg, ls) are what the judge needs. Separate issue if wanted.",
+              "N-02 No change to the Claude run sandbox from #1465 (`internal/harness/sandbox.go`) (agent's call)\nIt is not on the Codex judge path (see F-04).",
+              "N-03 No change to the Claude judge unless the opt-in check shows it is also broken (agent's call)",
+              "K-01 Still refused to the judge: the private Codex home with the auth link, other runs' temp files, `$LF_HOME` secrets/config/db, `~/.ssh` etc., all writes, and network (agent's call)",
+              "K-02 Prompt contract unchanged: the judge is told its repository path and the two context file paths; their names `result.md`, `discussion.md` stay (agent's call)",
+              "K-03 Workspace is still private (0700) and removed after each run, including its worktree registration (agent's call)"
+            ],
+            "dependencies": {
+              "story_keys": [],
+              "issue_refs": []
+            },
+            "frontend": false,
+            "guidance": [
+              "go",
+              "agent-setup"
+            ],
+            "architecture": {
+              "general": [
+                {
+                  "area": "Reuse and scope",
+                  "decision": "Keep one shared advisory workspace lifecycle in internal/turn, used by openJudgeWorkspace, openTaskAdvisoryWorkspace and BrainstormScanRunner.openWorkspace. Reuse judgeWorkspace, the existing detached worktree API, JudgeRequest and RunJudge. Preserve captured commits, context formats, result brokers, fallback rules and Claude transport.",
+                  "rationale": "All three openers currently use os.MkdirTemp with the system default parent and already share cleanup through judgeWorkspace. This is one bounded S-sized bug fix, with no persisted business-data migration, replacement service or frontend."
+                },
+                {
+                  "area": "Workspace location and isolation",
+                  "decision": "Add config.Paths.AdvisoryWorkspacesDir() using the existing sibling-scratch convention: $LF_HOME-advisory. Create its private 0700 parent and unpredictable 0700 run directories. Resolve aliases before use; permit only the current run's repo and context directories, never the shared parent. Keep private Codex home in denied system temp and retain all existing tool, write and network restrictions.",
+                  "rationale": "config.Paths already owns sibling paths for validation and implementation. A separate sibling avoids both temporary-root denials and factory secrets. Allowing temp or factory-home parents would expose unrelated runs or private state. The path is an internal layout decision, not a new user setting."
+                },
+                {
+                  "area": "Permission boundary",
+                  "decision": "In the Codex filesystem builder, validate resolved required roots against the same canonical deny set used for rendering. Refuse equal or ancestor-denied read roots before launching; use path-component containment, including symlink aliases, rather than string prefixes. Keep temp denials. Also reject workspace placement that would expose factory state, private homes or a shared/system runtime root. An unsafe custom LF_HOME or TMPDIR configuration fails visibly; do not silently weaken permissions or fall back to system temp.",
+                  "rationale": "O-02 removes dependence on deny/read precedence. The current judgeFilesystem only checks absolute clean strings and explicitly assumes narrower grants win. Default installation layout is assumed usable; unusual paths must satisfy the same invariant."
+                },
+                {
+                  "area": "External guarantee and limits",
+                  "decision": "Retain the current 0.160.x client admission boundary. Use the existing restricted profile, approval_policy=never and disabled optional tools. Checked OpenAI's permission documentation on 2026-11-28: read grants prohibit changes, profiles govern local commands, and precedence can reopen denied subtrees. Do not rely on that precedence. Profile enforcement is platform-specific and Beta; the supplied Research F-02 does not establish whether the reported failure was native denial or model interpretation.",
+                  "rationale": "[OpenAI permissions](https://learn.chatgpt.com/docs/permissions) supports the intended isolated read shape but does not certify this installed client. Network restrictions concern sandboxed commands; model/authentication traffic and the existing scoped result broker remain separate. No extra external API, ordering or delivery guarantee is introduced."
+                },
+                {
+                  "area": "Crash recovery and failure",
+                  "decision": "Sweep expired abandoned workspaces on every shared workspace open; a daemon-start hook is unnecessary for the agreed either/or trigger. Record expiry from the effective bounded run deadline, with the run-kind limit as the incomplete-creation fallback. Hold an exclusive per-run OS file lock through close; reclamation requires expiry and acquiring that lock without waiting. Serialize allocation and sweep discovery to protect partial creation. Preserve active and unexpired runs.",
+                  "rationale": "Judge uses a shared maximum 30-minute budget; advisory and brainstorm use worker deadlines with configured limits up to two hours. Age alone could delete a live concurrent run. A filesystem lock follows the repository's existing flock approach and releases on process death; no database migration or daemon-to-turn dependency is needed."
+                },
+                {
+                  "area": "Cleanup integrity",
+                  "decision": "Retain bounded private cleanup metadata outside repo/context, written before worktree creation, naming the run kind, expiry and canonical clone/worktree association. Remove the exact worktree registration through internal/git before deleting its root. Restore only the known brainstorm context directory's owner-write bit for removal. Retry partial cleanup on later opens; retain metadata when registration removal fails. Surface cleanup errors without discarding an already retained advisory result.",
+                  "rationale": "Current close removes files even if worktree removal fails, which can strand registration. Recovery needs enough trusted factory metadata to finish after a crash, including one during WorktreeAdd. Inspect registration with WorktreeList; never infer arbitrary deletion targets from checkout content or follow symlink entries during sweeping."
+                },
+                {
+                  "area": "Compatibility and proof boundary",
+                  "decision": "Preserve N-01 through N-03 and K-01 through K-03, including result.md and discussion.md, repository file reads without git-history access, and normal deferred cleanup. Follow S-01 bug mode: establish the failing rendered-policy regression from real workspace openers before the fix. Extend existing Go workspace/transport coverage for isolation, partial failure and cleanup. Keep real authenticated Codex checks opt-in and the saved Plan judge check an explicit owner action after deployment.",
+                  "rationale": "The existing fake client can verify launch structure and broker behavior, not native sandbox enforcement. Planned live proof must include repository and both judge context reads plus denied private-state/sibling reads, writes and command network. Missing client/login means unverified, not passed. Use Go and existing Git fixtures; no extra language runtime or prompt wording pins."
+                },
+                {
+                  "area": "Shared surfaces and standards",
+                  "decision": "Shared edits are internal/config/paths.go, the three internal/turn workspace openers and shared close logic, internal/codex/judge_arguments.go and their tests; update docs/judge-codex-evidence.md to describe the actual shell-enabled restricted profile and evidence limits. No command list, route/menu table, schema or migration change is needed. The supplied set contains this story only, so no sibling dependency revision is needed.",
+                  "rationale": "These are common ownership points for future concurrent changes. Agent behavior and result contracts stay in existing captured roles/skills; Go changes supply paths and enforce invariants. Existing Go-side instruction prose at internal/codex/judge_arguments.go:144 ('Read only the installed bundled model catalogue.') is a standards violation encountered in review, although this probe does not execute a model turn; leave disposition to the operator and do not expand this fix into a guidance rewrite."
+                }
+              ],
+              "solution_design": [
+                {
+                  "element": "Shared workspace opener and callers",
+                  "contract": "Accept config.Paths, run kind and effective deadline; allocate and lock a validated private root, initialize cleanup metadata and return repo/context paths plus an idempotent close operation. Each caller continues preparing its own pinned evidence. Persist the clone association before WorktreeAdd. Launch only after preparation and Codex boundary validation succeed.",
+                  "rationale": "Centralizes location and lifetime while preserving the three existing evidence formats. Preparation errors close partial workspaces. Context cancellation stops preparation/provider work; cleanup gets a separate bounded context so cancellation cannot suppress removal or hang indefinitely."
+                },
+                {
+                  "element": "Recovery contract",
+                  "contract": "Enumerate only factory-owned immediate run directories under AdvisoryWorkspacesDir, validate ownership/type and containment without following symlinks, and acquire the run lock before cleanup. Use metadata plus exact WorktreeList membership to remove a registered checkout, including partial additions. Missing registration is already cleaned; inaccessible clone or failed removal retains the record for retry and emits a diagnostic. Unknown or malformed entries are left untouched and reported; creation/sweep serialization and run-kind naming make pre-metadata crash remnants safely identifiable.",
+                  "rationale": "Deletion remains confined to this feature's temporary evidence. Recovery metadata is lifecycle bookkeeping, not a new domain entity or persistence service. This avoids broad Git pruning and preserves unrelated worktrees."
+                }
+              ]
+            }
+          },
+          "expected_revision": "1f921e585f494ca5aec460c9a3a5e472f557f4bccc65cabd63cf79d644fc7745",
+          "changed_sections": [
+            "architecture",
+            "guidance"
+          ]
+        }
+      }
+    }
+  }
+}

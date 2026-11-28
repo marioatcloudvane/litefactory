@@ -115,35 +115,17 @@ func judgeIndentJSON(raw []byte) string {
 	return string(raw)
 }
 
-// judgeWorkspace is one review's private directory: a detached checkout of the
-// pinned commit (the judge's working directory) and a sibling context
-// directory with the saved result and discussion. Both are removed afterwards.
-type judgeWorkspace struct {
-	root, repo, context string
-	commit, gap         string
-	clone               *git.Clone
-}
-
 func (s *JudgeService) openJudgeWorkspace(ctx context.Context, q store.JudgeRequest, pinned judgeContext) (_ *judgeWorkspace, returnedErr error) {
-	root, err := os.MkdirTemp("", "lf-judge-")
+	w, err := openAdvisoryWorkspace(ctx, advisoryWorkspaceOptions{paths: s.Paths, kind: "judge", git: s.Git, logger: s.Logger})
 	if err != nil {
 		return nil, err
 	}
-	w := &judgeWorkspace{root: root, gap: pinned.RepositoryGap}
+	w.gap = pinned.RepositoryGap
 	defer func() {
 		if returnedErr != nil {
 			returnedErr = errors.Join(returnedErr, w.close(context.WithoutCancel(ctx)))
 		}
 	}()
-	// Providers match paths after resolving symlinks (macOS /var is /private/var).
-	if w.root, err = filepath.EvalSymlinks(root); err != nil {
-		w.root = root
-		return nil, err
-	}
-	w.repo, w.context = filepath.Join(w.root, "repo"), filepath.Join(w.root, "context")
-	if err = os.Mkdir(w.context, 0o700); err != nil {
-		return nil, err
-	}
 	if err = os.WriteFile(filepath.Join(w.context, judgeResultFile), []byte(judgeResultMarkdown(q, pinned)), 0o600); err != nil {
 		return nil, err
 	}
@@ -153,11 +135,14 @@ func (s *JudgeService) openJudgeWorkspace(ctx context.Context, q store.JudgeRequ
 	if pinned.Commit != "" && s.Git != nil {
 		clone, checkoutErr := s.Git.Open(ctx, pinned.Repository)
 		if checkoutErr == nil {
-			_, checkoutErr = clone.WorktreeAdd(ctx, w.repo, git.WorktreeAddOptions{Branch: pinned.Commit, Detach: true})
+			checkoutErr = w.checkout(ctx, clone, pinned.Commit)
 		}
 		if checkoutErr == nil {
 			w.clone, w.commit = clone, pinned.Commit
 		} else {
+			if errors.Is(checkoutErr, errAdvisoryWorkspaceIntegrity) {
+				return nil, checkoutErr
+			}
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
@@ -165,21 +150,12 @@ func (s *JudgeService) openJudgeWorkspace(ctx context.Context, q store.JudgeRequ
 			w.gap = "The repository could not be checked out at commit " + pinned.Commit + "."
 		}
 	}
-	if w.clone == nil {
+	if w.commit == "" {
 		if err = os.MkdirAll(w.repo, 0o700); err != nil {
 			return nil, err
 		}
 	}
 	return w, nil
-}
-
-// close removes the checkout's worktree registration and every file.
-func (w *judgeWorkspace) close(ctx context.Context) error {
-	var removeErr error
-	if w.clone != nil {
-		removeErr = w.clone.WorktreeRemove(ctx, w.repo, git.WorktreeRemoveOptions{Force: true})
-	}
-	return errors.Join(removeErr, os.RemoveAll(w.root))
 }
 
 func judgeResultMarkdown(q store.JudgeRequest, pinned judgeContext) string {

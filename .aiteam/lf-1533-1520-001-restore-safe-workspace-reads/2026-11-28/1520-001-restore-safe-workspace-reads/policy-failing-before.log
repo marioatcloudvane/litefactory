@@ -1,0 +1,13 @@
+--- FAIL: TestAdvisoryRenderedPolicySeparatesEvidenceFromDeniedRoots (1.53s)
+    --- FAIL: TestAdvisoryRenderedPolicySeparatesEvidenceFromDeniedRoots/task-advisory (0.41s)
+        advisory_policy_test.go:91: required evidence root /private/var/folders/t7/y76km1p93ygds_ycnt6zl92r0000gn/T/lf-task-advisory-2653307759/repo overlaps canonical deny root /private/var/folders/t7/y76km1p93ygds_ycnt6zl92r0000gn/T
+        advisory_policy_test.go:91: required evidence root /private/var/folders/t7/y76km1p93ygds_ycnt6zl92r0000gn/T/lf-task-advisory-2653307759/context overlaps canonical deny root /private/var/folders/t7/y76km1p93ygds_ycnt6zl92r0000gn/T
+    --- FAIL: TestAdvisoryRenderedPolicySeparatesEvidenceFromDeniedRoots/brainstorm-scan (0.44s)
+        advisory_policy_test.go:91: required evidence root /private/var/folders/t7/y76km1p93ygds_ycnt6zl92r0000gn/T/lf-brainstorm-scan-2468940584/repo overlaps canonical deny root /private/var/folders/t7/y76km1p93ygds_ycnt6zl92r0000gn/T
+        advisory_policy_test.go:91: required evidence root /private/var/folders/t7/y76km1p93ygds_ycnt6zl92r0000gn/T/lf-brainstorm-scan-2468940584/context overlaps canonical deny root /private/var/folders/t7/y76km1p93ygds_ycnt6zl92r0000gn/T
+    --- FAIL: TestAdvisoryRenderedPolicySeparatesEvidenceFromDeniedRoots/judge (0.49s)
+        advisory_policy_test.go:91: required evidence root /private/var/folders/t7/y76km1p93ygds_ycnt6zl92r0000gn/T/lf-judge-151235139/repo overlaps canonical deny root /private/var/folders/t7/y76km1p93ygds_ycnt6zl92r0000gn/T
+        advisory_policy_test.go:91: required evidence root /private/var/folders/t7/y76km1p93ygds_ycnt6zl92r0000gn/T/lf-judge-151235139/context overlaps canonical deny root /private/var/folders/t7/y76km1p93ygds_ycnt6zl92r0000gn/T
+FAIL
+FAIL	github.com/cloudvane/litefactory/internal/turn	2.131s
+FAIL
