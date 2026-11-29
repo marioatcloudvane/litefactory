@@ -1,0 +1,8 @@
+--- FAIL: TestUpdateContentNormalizedReadback (0.09s)
+    --- FAIL: TestUpdateContentNormalizedReadback/table_diagram_breaks (0.00s)
+        client_test.go:655: ticket: update content: conflict: content readback differs
+--- FAIL: TestContentEquivalentStoryTableDiagramBreaks (0.00s)
+    content_linebreak_test.go:71: table diagram readback with "&#10;" must be equivalent
+FAIL
+FAIL	github.com/cloudvane/litefactory/internal/linear	0.458s
+FAIL

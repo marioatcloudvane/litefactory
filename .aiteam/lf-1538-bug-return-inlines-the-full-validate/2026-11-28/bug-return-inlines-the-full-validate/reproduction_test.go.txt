@@ -1,0 +1,44 @@
+package turn
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/cloudvane/litefactory/internal/store"
+)
+
+// The worker handoff must not serialize retained validation evidence into the
+// model prompt. The full review remains in the durable return record.
+func TestReviewedReturnPromptExcludesRetainedState(t *testing.T) {
+	retained, err := json.Marshal(reviewedReturnContext{
+		State: ValidateState{Reason: strings.Repeat("x", 4_251_552)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(implementWorkerContext{
+		ReviewedReturn: &store.ValidateReturn{
+			InstanceID: 7, Commit: strings.Repeat("a", 40), ReportRevision: "review-r1",
+			Explanation: "Change the shared date format to ISO dates.", Context: string(retained),
+		},
+		Story: implementContextStory{Key: "story-002", Body: "Approved story contract."},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(raw) > 1_048_576 {
+		t.Errorf("worker context alone is %d ASCII characters, exceeding Codex's 1048576-character input limit", len(raw))
+	}
+	var handoff map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &handoff); err != nil {
+		t.Fatal(err)
+	}
+	var returned map[string]json.RawMessage
+	if err := json.Unmarshal(handoff["reviewed_return"], &returned); err != nil {
+		t.Fatal(err)
+	}
+	if _, present := returned["Context"]; present {
+		t.Error("reviewed_return embeds the full retained Context; want only explanation and review references")
+	}
+}

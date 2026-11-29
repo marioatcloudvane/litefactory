@@ -114,9 +114,14 @@ func TestOwnerReturnPassingSharedWorkMainPath(t *testing.T) {
 	mustProgress(t, err)
 	prompt, err := implementWorkerHandoff(t.Context(), f.db, workerInstance.ID, 0, nil, ImplementWorkflowPolicy(), agentresult.Context{})
 	mustProgress(t, err)
-	for _, want := range []string{explanation, reviewed.Commit, "reviewed_return", "story-002", "A passed suite command covers it."} {
+	for _, want := range []string{explanation, reviewed.Commit, "reviewed_return", saved.ReportRevision} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("worker handoff lacks %q: %s", want, prompt)
+		}
+	}
+	for _, omitted := range []string{"A passed suite command covers it.", `"Context"`, `"Frozen"`} {
+		if strings.Contains(prompt, omitted) {
+			t.Fatalf("worker handoff contains retained review field %q", omitted)
 		}
 	}
 	worker, err := git.EnsureWorktree(t.Context(), clone, git.EnsureWorktreeOptions{Dir: filepath.Join(t.TempDir(), "worker"), Branch: selected.Branch, BaseBranch: "refs/remotes/origin/" + selected.Branch})
