@@ -179,8 +179,9 @@ func TestGraphDeliverySyncOutcomesNeverMergeUncheckedSource(t *testing.T) {
 			}
 			out, err := h.Execute(t.Context(), f.opts, req)
 			mustProgress(t, err)
+			// A conflict with named files goes back to the agent (#1560).
 			want := "revalidate"
-			if state == "conflict" || state == "error" {
+			if state == "error" {
 				want = "blocked"
 			}
 			if out.Outcome != want || forge.merges != 0 || forge.closes != 0 {

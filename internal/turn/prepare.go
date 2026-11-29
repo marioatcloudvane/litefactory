@@ -216,6 +216,13 @@ func prepare(
 	// leaves the conflict in the worktree; every other run only observes.
 	syncResolver := req.mode() == "implement" && !storyWorker && !req.preparationAssessment &&
 		req.researchDefinition != nil && graphexec.ImplementSyncResolver(req.researchDefinition.Profile, req.researchNode)
+	// A Spike or Bug agent whose delivery preparation met a base merge
+	// conflict resolves that conflict itself (#1560).
+	if !syncResolver && !storyWorker && req.researchDefinition != nil && req.researchInstance > 0 {
+		if syncResolver, err = deliveryConflictHandoff(ctx, opts.DB, req.researchDefinition.Profile, req.researchInstance, req.researchNode); err != nil {
+			return nil, err
+		}
+	}
 	storyMerge, err := startStoryMerge(ctx, storyWorker || syncResolver, worktree, opts.remote()+"/"+repo.BaseBranch, repo.BaseBranch, sync, author)
 	if err != nil {
 		return nil, err
