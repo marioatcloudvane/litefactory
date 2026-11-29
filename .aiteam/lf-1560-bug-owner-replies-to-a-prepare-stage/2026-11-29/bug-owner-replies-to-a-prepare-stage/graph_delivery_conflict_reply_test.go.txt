@@ -1,0 +1,25 @@
+package turn
+
+import (
+	"context"
+	"testing"
+)
+
+// #1560: a prepare step stopped on a base merge conflict asks the owner how to
+// resolve it, but the owner's reply only re-runs the same factory step, which
+// meets the same conflict and returns the identical stop. No reply can move it.
+func TestGraphDeliveryConflictReplyIsNotAnIdenticalStop(t *testing.T) {
+	f, h, req, _, head := graphFinalizationFixture(t)
+	h.Operation = "push"
+	h.SyncBase = func(context.Context, Options, ActivityRequest, GraphDeliveryBinding, string) (syncBaseOutput, error) {
+		return syncBaseOutput{Result: "conflict", Commit: head, Conflicts: []string{"tests/browser/test_budget_actuals.py"}, Reason: "main conflicts with lf/repair; the working branch is unchanged"}, nil
+	}
+	first, err := h.Execute(t.Context(), f.opts, req)
+	mustProgress(t, err)
+	// The owner replies "figure out how to resolve this!"; the parked step re-runs.
+	second, err := h.Execute(t.Context(), f.opts, req)
+	mustProgress(t, err)
+	if second.Outcome == first.Outcome && second.Diagnostic == first.Diagnostic {
+		t.Fatalf("owner reply produced the identical stop again:\nfirst:  %s %q\nsecond: %s %q", first.Outcome, first.Diagnostic, second.Outcome, second.Diagnostic)
+	}
+}
