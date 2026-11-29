@@ -103,6 +103,45 @@ func (h DeliveryActivity) checkout(ctx context.Context, binding GraphDeliveryBin
 	return fn(clone, tree.Worktree)
 }
 
+// followRemoteTaskBranch brings commits added on the fetched remote task branch
+// (an owner's merged pull request, say) into the retained checkout by
+// fast-forward, so preparation never pushes a stale head over them. A remote
+// branch that has diverged is refused with its commit named; nothing changes.
+func followRemoteTaskBranch(ctx context.Context, tree *git.Worktree, remote, branch string, author git.Author) error {
+	remoteHead, err := tree.RevParse(ctx, "refs/remotes/"+remote+"/"+branch, git.RevParseOptions{})
+	if errors.Is(err, git.ErrRevisionNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	head, err := tree.RevParse(ctx, "HEAD", git.RevParseOptions{})
+	if err != nil {
+		return err
+	}
+	if head == remoteHead {
+		return nil
+	}
+	if contained, err := tree.IsAncestor(ctx, remoteHead, head); err != nil || contained {
+		return err
+	}
+	behind, err := tree.IsAncestor(ctx, head, remoteHead)
+	if err != nil {
+		return err
+	}
+	if !behind {
+		return fmt.Errorf("the remote branch %s/%s is at %s, which has diverged from the factory's %s and cannot be fast-forwarded; bring the two together on the branch, then reply to retry", remote, branch, remoteHead, head)
+	}
+	result, err := tree.MergeBase(ctx, remoteHead, git.MergeOptions{FastForwardOnly: true, Author: author})
+	if err != nil {
+		return fmt.Errorf("fast-forwarding %s to the remote commit %s: %w", branch, remoteHead, err)
+	}
+	if result.Head != remoteHead {
+		return fmt.Errorf("fast-forwarding %s reached %s, expected the remote commit %s", branch, result.Head, remoteHead)
+	}
+	return nil
+}
+
 // Execute prepares without merging, or ships only the exact displayed candidate.
 func (h DeliveryActivity) Execute(ctx context.Context, opts Options, req ActivityRequest) (ActivityResult, error) {
 	if h.validate != nil {
@@ -206,6 +245,13 @@ func (h DeliveryActivity) Execute(ctx context.Context, opts Options, req Activit
 			}
 			if len(dirty) > 0 {
 				return errors.New("candidate has unsaved changes")
+			}
+			author, e := resolveAuthor(ctx, opts, clone)
+			if e != nil {
+				return e
+			}
+			if e = followRemoteTaskBranch(ctx, tree, opts.remote(), binding.Branch, author); e != nil {
+				return e
 			}
 			head, e = tree.RevParse(ctx, "HEAD", git.RevParseOptions{})
 			if e != nil {

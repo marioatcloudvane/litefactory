@@ -577,6 +577,11 @@ func (d *Daemon) recoverRetainedSessions(ctx context.Context, q *repoQueue) erro
 		if current.Enabled && snapshot.TicketVersionID == current.ID {
 			continue
 		}
+		// A confirmed closure needs no reread on every listing; reopening is
+		// found through normal discovery of the retained session (#1549).
+		if d.retainedClosed[session.ID] {
+			continue
+		}
 		if err := d.db.SetSessionNeedsPoll(ctx, session.ID); err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()

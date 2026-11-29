@@ -538,6 +538,10 @@ type Daemon struct {
 	repoSessionCursor        map[int64]int64
 	pendingObservationCursor map[int64]int
 	hookRecovery             map[int64]*hookRecoveryState
+	// retainedClosed holds the sessions a poll confirmed closed in this
+	// process, so retained-session recovery stops re-flagging them on every
+	// listing (#1549). A poll that sees the issue open again removes it.
+	retainedClosed map[int64]bool
 }
 
 // New builds a daemon from its dependencies.
