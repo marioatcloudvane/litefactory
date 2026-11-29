@@ -333,6 +333,9 @@ func (d *Daemon) Tick(ctx context.Context) (result TickResult, err error) {
 	}
 	if lowDisk {
 		d.deferRest(ctx, queues, &result)
+		if err := d.holdGraphStepsForDisk(ctx, startedAt); err != nil {
+			return result, err
+		}
 	} else {
 		d.dispatch(ctx, queues, startedAt, &result)
 		// Owed graph work goes last. An owner is waiting on a comment; nobody is

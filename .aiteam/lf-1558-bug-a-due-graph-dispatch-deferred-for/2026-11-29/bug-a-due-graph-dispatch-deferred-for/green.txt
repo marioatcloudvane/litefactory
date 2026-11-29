@@ -1,0 +1,8 @@
+=== RUN   TestGraphDispatchSkipIsNeverSilent
+=== RUN   TestGraphDispatchSkipIsNeverSilent/connection_hold
+=== RUN   TestGraphDispatchSkipIsNeverSilent/session_busy
+--- PASS: TestGraphDispatchSkipIsNeverSilent (0.14s)
+    --- PASS: TestGraphDispatchSkipIsNeverSilent/connection_hold (0.08s)
+    --- PASS: TestGraphDispatchSkipIsNeverSilent/session_busy (0.06s)
+PASS
+ok  	github.com/cloudvane/litefactory/internal/daemon	0.804s
