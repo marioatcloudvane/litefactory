@@ -1,0 +1,2 @@
+ok  	github.com/cloudvane/litefactory/internal/turn	7.937s
+ok  	github.com/cloudvane/litefactory/internal/store	1.317s

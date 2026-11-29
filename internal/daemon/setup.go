@@ -790,6 +790,7 @@ func Open(ctx context.Context, s Setup) (*Daemon, Startup, error) {
 	}
 	handedOver = true
 	validateSlots.bind(daemon.pool)
+	validateSlots.bindProtected(daemon.coordinator)
 	if daemon.webhook != nil {
 		// Secrets are loaded once here; the heartbeat only retries the missing.
 		now := s.Now

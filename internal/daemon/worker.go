@@ -93,8 +93,14 @@ func (d *Daemon) runWorker(ctx context.Context, t *task, body func()) {
 		slog.Int("execution_requests", t.worker.executionRequests))
 }
 
-// slotOf is the pool a task's worker holds: its reserved slot, or the run pool.
+// slotOf is the pool whose WaitGroup admitted the worker. Input and session
+// reservations record that owner independently of task.slot and of later
+// execution-capacity handoffs. Graph and legacy workers retain their explicit
+// slot or shared-pool fallback when no reservation join was registered.
 func (d *Daemon) slotOf(t *task) *pool {
+	if t.capacity != nil && t.capacity.join != nil {
+		return t.capacity.join
+	}
 	if t.slot != nil {
 		return t.slot
 	}
