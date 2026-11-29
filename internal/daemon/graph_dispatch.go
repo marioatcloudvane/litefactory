@@ -65,13 +65,21 @@ func (d *Daemon) dispatchGraphSteps(ctx context.Context, repos map[int64]store.R
 			slog.Int64("graph_dispatch_id", dispatch.ID),
 			slog.String("graph_node", dispatch.Node))
 		t := &task{repo: repo, forgeRepo: github.Repo{Owner: repo.Owner, Name: repo.Name}, session: session, ref: ref, log: log, tickAt: at}
-		if _, held := d.connectionHold(ctx, at); held {
+		// Neither skip below is silent (#1558): a session's connection hold is
+		// invisible to the tick-wide check, and a due stage that keeps waiting
+		// must be explainable from the log alone.
+		if until, held := d.connectionHold(ctx, at); held {
+			if until.IsZero() {
+				log.InfoContext(ctx, "graph step skipped; this task's connection could not be inspected")
+			} else {
+				log.InfoContext(ctx, "graph step skipped; this task's connection is backing off from a rate limit", slog.Time("retry_at", until.UTC()))
+			}
 			continue
 		}
 		// The session guard and the slot come first, so a step that waits for
 		// a busy session or for capacity costs no issue read.
 		if !d.enterSession(ctx, session.ID) {
-			log.DebugContext(ctx, "graph step waits for this task's in-flight turn")
+			log.InfoContext(ctx, "graph step waits for this task's in-flight turn", slog.String("holder", d.inflight.listLabels()[session.ID]))
 			continue
 		}
 		slot, deferral, err := d.graphStepSlot(ctx, dispatch)
