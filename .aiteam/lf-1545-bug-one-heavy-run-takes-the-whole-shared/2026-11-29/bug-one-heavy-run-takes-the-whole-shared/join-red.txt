@@ -1,0 +1,12 @@
+--- FAIL: TestProtectedTicketPollingWorkerJoinsReservationPool (0.00s)
+    --- FAIL: TestProtectedTicketPollingWorkerJoinsReservationPool/ticket_polling (0.00s)
+        protected_worker_join_internal_test.go:60: protected worker cleanup panicked: sync: negative WaitGroup counter
+    --- FAIL: TestProtectedTicketPollingWorkerJoinsReservationPool/scheduled_or_continuation (0.00s)
+        protected_worker_join_internal_test.go:60: protected worker cleanup panicked: sync: negative WaitGroup counter
+    --- FAIL: TestProtectedTicketPollingWorkerJoinsReservationPool/stopped-result_stale_slot (0.00s)
+        protected_worker_join_internal_test.go:60: protected worker cleanup panicked: sync: negative WaitGroup counter
+    --- FAIL: TestProtectedTicketPollingWorkerJoinsReservationPool/ticket_polling_after_shared_handoff (0.00s)
+        protected_worker_join_internal_test.go:60: protected worker cleanup panicked: sync: negative WaitGroup counter
+FAIL
+FAIL	github.com/cloudvane/litefactory/internal/daemon	0.841s
+FAIL
