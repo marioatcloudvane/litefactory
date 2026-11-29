@@ -1,0 +1,13 @@
+--- PASS: TestGraphStepDeferredForCapacityReadsNoIssue (0.07s)
+--- PASS: TestGraphDispatchObservesLinearSessionAtItsTicketContainer (0.04s)
+--- PASS: TestGraphDispatchSkipIsNeverSilent (0.12s)
+--- PASS: TestRunGraphStepDropsADispatchOnAFinishedInstance (0.03s)
+--- PASS: TestInterruptedGraphDispatchTaskOwnership (0.11s)
+--- PASS: TestInterruptedGraphDispatchStartupAndTick (0.13s)
+--- PASS: TestValidateGraphStepRunsInValidateWhateverTheLabelSays (0.04s)
+--- PASS: TestValidateGraphStepWaitsUntilDue (0.03s)
+--- PASS: TestLowDiskHoldsDispatchUntilSpaceReturns (0.04s)
+--- PASS: TestLowDiskHoldClearedBySkippedTick (0.03s)
+--- PASS: TestLowDiskNamesTheHeldGraphDispatch (0.03s)
+--- PASS: TestGraphStepRequestIsAcceptableToATurn (0.00s)
+ok  	github.com/cloudvane/litefactory/internal/daemon	1.306s
