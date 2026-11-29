@@ -38,8 +38,12 @@ func (d *Daemon) dispatchGraphSteps(ctx context.Context, repos map[int64]store.R
 	if err != nil {
 		return err
 	}
-	seen := make(map[int64]bool, len(coordinators)+len(general))
-	for _, dispatch := range append(coordinators, general...) {
+	plans, err := d.db.ListDuePlanGraphDispatches(ctx, at.UTC(), graphDispatchLimit)
+	if err != nil {
+		return err
+	}
+	seen := make(map[int64]bool, len(coordinators)+len(plans)+len(general))
+	for _, dispatch := range append(append(coordinators, plans...), general...) {
 		if seen[dispatch.ID] {
 			continue
 		}
@@ -159,8 +163,12 @@ func (d *Daemon) holdGraphStepsForDisk(ctx context.Context, at time.Time) error 
 	if err != nil {
 		return err
 	}
-	seen := make(map[int64]bool, len(coordinators)+len(general))
-	for _, dispatch := range append(coordinators, general...) {
+	plans, err := d.db.ListDuePlanGraphDispatches(ctx, at.UTC(), graphDispatchLimit)
+	if err != nil {
+		return err
+	}
+	seen := make(map[int64]bool, len(coordinators)+len(plans)+len(general))
+	for _, dispatch := range append(append(coordinators, plans...), general...) {
 		if seen[dispatch.ID] {
 			continue
 		}
@@ -176,10 +184,14 @@ func (d *Daemon) holdGraphStepsForDisk(ctx context.Context, at time.Time) error 
 
 // graphStepSlot takes the slot a due dispatch runs on, or reports why none was
 // free. Implement coordinator bookkeeping tries its reserved slot first and
-// falls back to the run pool; an agent stage, a step that cannot be classified,
-// and every other dispatch use the run pool only.
+// falls back to the run pool. Unit-cost Plan and judge steps may also use that
+// protected lane when shared capacity is full.
 func (d *Daemon) graphStepSlot(ctx context.Context, dispatch store.GraphDispatch) (*stepReservation, string, error) {
 	cost, err := turn.GraphDispatchSlotCost(ctx, d.db, dispatch)
+	if err != nil {
+		return nil, "", err
+	}
+	eligible, err := turn.GraphDispatchUsesProtectedSlot(ctx, d.db, dispatch)
 	if err != nil {
 		return nil, "", err
 	}
@@ -188,12 +200,12 @@ func (d *Daemon) graphStepSlot(ctx context.Context, dispatch store.GraphDispatch
 		if err != nil {
 			return nil, "", err
 		}
-		if coordinator && !d.graphStepRunsAgent(ctx, dispatch) && d.coordinator.acquire(cost) {
-			return &stepReservation{pool: d.coordinator, fallback: d.pool, cost: cost}, "", nil
+		if coordinator && eligible && !d.graphStepRunsAgent(ctx, dispatch) && d.coordinator.acquire(cost) {
+			return &stepReservation{pool: d.coordinator, cost: cost, shared: d.pool, protected: d.coordinator, allowProtected: true}, "", nil
 		}
 	}
-	if d.pool.acquire(cost) {
-		return &stepReservation{pool: d.pool, cost: cost}, "", nil
+	if reservation := d.reserveCost(cost, eligible); reservation != nil {
+		return reservation, "", nil
 	}
 	used, total := d.pool.capacity()
 	return nil, fmt.Sprintf("%s: pool=shared workflow_instance=%d node=%s requested=%d used=%d available=%d total=%d", slotDeferral(cost, total), dispatch.InstanceID, dispatch.Node, cost, used, total-used, total), nil
@@ -245,7 +257,10 @@ func (d *Daemon) continueGraphSteps(ctx context.Context, t *task) {
 		// A reserved coordinator worker leaves agent execution to the shared
 		// pool on the next tick, preserving the bookkeeping lane boundary.
 		if t.slot != nil && t.slot == d.coordinator && d.graphStepRunsAgent(ctx, dispatch) {
-			return
+			eligible, err := turn.GraphDispatchUsesProtectedSlot(ctx, d.db, dispatch)
+			if err != nil || !eligible {
+				return
+			}
 		}
 		if t.capacity != nil {
 			t.capacity.Release()
