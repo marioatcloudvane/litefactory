@@ -332,3 +332,34 @@ func (db *DB) ReleaseGraphOwnerReply(ctx context.Context, instanceID, replyID in
 	}
 	return origin, nil
 }
+
+// GraphReplyAdmissionState summarises, for a session's running graph
+// instances, everything owner reply admission depends on: the instance's node,
+// its open wait and that wait's reply, the question's publication and the
+// number of running attempts. An owner comment queued behind a busy workflow
+// cannot become admissible while this value stays the same (#1550).
+func (db *DB) GraphReplyAdmissionState(ctx context.Context, sessionID int64) (string, error) {
+	rows, err := db.sql.QueryContext(ctx, `SELECT i.id,i.current_node,COALESCE(w.delivery_key,''),COALESCE(w.state,''),COALESCE(w.reply_id,0),COALESCE(r.comment_id,0),COALESCE(r.completed,0),
+(SELECT COUNT(*) FROM graph_node_attempts a WHERE a.instance_id=i.id AND a.status='running')
+FROM graph_instances i LEFT JOIN graph_owner_waits w ON w.instance_id=i.id AND w.state IN ('waiting','claimed')
+LEFT JOIN report_deliveries r ON r.delivery_key=w.delivery_key
+WHERE i.session_id=? AND i.status='running' ORDER BY i.id,w.delivery_key`, sessionID)
+	if err != nil {
+		return "", fmt.Errorf("store: graph reply admission state of session %d: %w", sessionID, err)
+	}
+	defer rows.Close()
+	var state strings.Builder
+	for rows.Next() {
+		var id, replyID, commentID, running int64
+		var node, key, waitState string
+		var completed bool
+		if err := rows.Scan(&id, &node, &key, &waitState, &replyID, &commentID, &completed, &running); err != nil {
+			return "", fmt.Errorf("store: graph reply admission state of session %d: %w", sessionID, err)
+		}
+		fmt.Fprintf(&state, "%d|%s|%s|%s|%d|%d|%t|%d;", id, node, key, waitState, replyID, commentID, completed, running)
+	}
+	if err := rows.Err(); err != nil {
+		return "", fmt.Errorf("store: graph reply admission state of session %d: %w", sessionID, err)
+	}
+	return state.String(), nil
+}

@@ -65,13 +65,21 @@ func (d *Daemon) dispatchGraphSteps(ctx context.Context, repos map[int64]store.R
 			slog.Int64("graph_dispatch_id", dispatch.ID),
 			slog.String("graph_node", dispatch.Node))
 		t := &task{repo: repo, forgeRepo: github.Repo{Owner: repo.Owner, Name: repo.Name}, session: session, ref: ref, log: log, tickAt: at}
-		if _, held := d.connectionHold(ctx, at); held {
+		// Neither skip below is silent (#1558): a session's connection hold is
+		// invisible to the tick-wide check, and a due stage that keeps waiting
+		// must be explainable from the log alone.
+		if until, held := d.connectionHold(ctx, at); held {
+			if until.IsZero() {
+				log.InfoContext(ctx, "graph step skipped; this task's connection could not be inspected")
+			} else {
+				log.InfoContext(ctx, "graph step skipped; this task's connection is backing off from a rate limit", slog.Time("retry_at", until.UTC()))
+			}
 			continue
 		}
 		// The session guard and the slot come first, so a step that waits for
 		// a busy session or for capacity costs no issue read.
 		if !d.enterSession(ctx, session.ID) {
-			log.DebugContext(ctx, "graph step waits for this task's in-flight turn")
+			log.InfoContext(ctx, "graph step waits for this task's in-flight turn", slog.String("holder", d.inflight.listLabels()[session.ID]))
 			continue
 		}
 		slot, deferral, err := d.graphStepSlot(ctx, dispatch)
@@ -133,6 +141,35 @@ func (d *Daemon) dispatchGraphSteps(ctx context.Context, repos map[int64]store.R
 		t.workerLog.DebugContext(ctx, "worker dispatched")
 		go d.runGuardedWorker(sessionContext(workerCtx, dispatch.SessionID), t, func(ctx context.Context) { d.runGraphStep(ctx, t, reserved) })
 		result.Dispatched++
+	}
+	return nil
+}
+
+// holdGraphStepsForDisk names each due graph stage the free-disk guard keeps
+// from starting this tick (#1558). The stage stays pending with its attempts
+// unchanged; the line is what tells it apart from a scheduling hang.
+func (d *Daemon) holdGraphStepsForDisk(ctx context.Context, at time.Time) error {
+	ctx, cancel := d.tickPhaseContext(ctx)
+	defer cancel()
+	coordinators, err := d.db.ListDueCoordinatorGraphDispatches(ctx, at.UTC(), graphDispatchLimit)
+	if err != nil {
+		return err
+	}
+	general, err := d.db.ListDueGraphDispatches(ctx, at.UTC(), graphDispatchLimit)
+	if err != nil {
+		return err
+	}
+	seen := make(map[int64]bool, len(coordinators)+len(general))
+	for _, dispatch := range append(coordinators, general...) {
+		if seen[dispatch.ID] {
+			continue
+		}
+		seen[dispatch.ID] = true
+		d.log.InfoContext(ctx, "graph step waits for free disk space; no run starts until space is freed",
+			slog.Int64("session_id", dispatch.SessionID),
+			slog.Int64("graph_dispatch_id", dispatch.ID),
+			slog.String("graph_node", dispatch.Node),
+			slog.Uint64("required_bytes", d.minFreeDiskBytes))
 	}
 	return nil
 }
