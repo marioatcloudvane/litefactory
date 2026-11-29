@@ -293,3 +293,51 @@ func TestResearchOwnerWaitHoldsLaterCommentQueued(t *testing.T) {
 		t.Fatal("the queued comment started a separate agent")
 	}
 }
+
+// A comment deliberately queued until the workflow asks its next question is
+// not re-processed on every tick while nothing about the workflow changes
+// (#1550): one queued pass, then no further pass and no slot until the attempt
+// finishes, and then it answers the question.
+func TestQueuedOwnerCommentIsNotReprocessedEveryTick(t *testing.T) {
+	b := newBetweenQuestions(t)
+	f := b.f
+	ctx := t.Context()
+	shapeRun := b.run(t, 21, "shape.log")
+	shape := b.start(t, "shape", shapeRun)
+	attempts, err := f.db.ListGraphNodeAttempts(ctx, b.instance.ID)
+	betweenCheck(t, err)
+	investigateRun, err := f.db.GetRun(ctx, attempts[0].RunID)
+	betweenCheck(t, err)
+	b.publish(t, "held-question", attempts[0], investigateRun, "question", betweenQuestionComment)
+
+	f.forge.addComment(testIssue, betweenOwnerComment, owner(), "Please also cover the readiness probe")
+	const queuedLine = "owner comment queued until the workflow asks its next question"
+	for range 2 {
+		f.clock.advance(time.Minute)
+		f.settle()
+	}
+	first := strings.Count(f.logs.String(), queuedLine)
+	if first == 0 {
+		t.Fatalf("comment was never queued\nlogs:\n%s", f.logs)
+	}
+	for range 6 {
+		f.clock.advance(time.Minute)
+		f.settle()
+	}
+	if got := strings.Count(f.logs.String(), queuedLine); got != first {
+		t.Fatalf("queued comment re-processed %d more times while nothing changed, want 0\nlogs:\n%s", got-first, f.logs)
+	}
+
+	betweenCheck(t, f.db.CompleteGraphNodeAttempt(ctx, shape.ID, store.GraphCompletion{Status: store.GraphSucceeded, Outcome: "success", FinishedAt: b.at}))
+	b.finish(t, shapeRun)
+	for range 4 {
+		if _, ran := turnFor(f, betweenOwnerComment); ran {
+			break
+		}
+		f.clock.advance(time.Minute)
+		f.settle()
+	}
+	if _, ran := turnFor(f, betweenOwnerComment); !ran {
+		t.Fatalf("queued comment never answered the question once nothing ran\nlogs:\n%s", f.logs)
+	}
+}
