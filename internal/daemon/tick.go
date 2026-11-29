@@ -1234,6 +1234,9 @@ type task struct {
 	queue []github.Comment
 	// reportDebt records a consumed comment whose report post is still owed.
 	reportDebt bool
+	// inputQueued records that this turn left an owner comment queued until
+	// the workflow asks its next question, holding the session (#1550).
+	inputQueued bool
 	// batchedThrough is the last comment a batched owner answer took in.
 	batchedThrough          int64
 	implementTimeoutResumed bool
@@ -1810,6 +1813,11 @@ func (d *Daemon) work(ctx context.Context, t *task) {
 	ctx = github.WithRequestObserver(ctx, counts.observe)
 	defer d.discoverySummary(ctx, "worker", counts)
 	clean := false
+	defer func() {
+		if !t.inputQueued {
+			d.queuedInput.clear(t.session.ID)
+		}
+	}()
 	if t.standing {
 		// Dispatched without a backlog flag: any exit short of a clean drain
 		// left input or work behind, and the flag is what brings it back.
@@ -2949,10 +2957,17 @@ func (d *Daemon) run(
 		}
 		// Every owner comment written since the last question answers it as one
 		// batch; comments that arrive while the workflow is busy stay queued.
+		// Read before the claim, so a change racing it still differs from the
+		// held state and releases the hold on the next tick (#1550).
+		admission, admissionErr := d.db.GraphReplyAdmissionState(ctx, t.session.ID)
 		var err error
 		if trigger, err = d.claimGraphReply(ctx, t, trigger, string(mode)); err != nil {
 			if ownerInputQueued(trigger, err) {
 				log.InfoContext(ctx, "owner comment queued until the workflow asks its next question", slog.Any("reason", err))
+				if admissionErr == nil {
+					d.queuedInput.hold(t.session.ID, admission, t.issue.UpdatedAt, t.tickAt)
+					t.inputQueued = true
+				}
 				return d.leave(ctx, t, log, "owner comment queued while the workflow is busy", &recoveryPending{err})
 			}
 			return d.leave(ctx, t, log, "owner reply admission failed", err)
@@ -3510,6 +3525,26 @@ func (d *Daemon) lowDisk(ctx context.Context) bool {
 	return true
 }
 
+// queuedInputHeld reports a session whose queued owner comment still cannot be
+// admitted: nothing new reached the issue — only standing sources brought it,
+// or a listing re-saw it at the update time it had when the comment was queued
+// — and the workflow state its reply admission depends on has not changed.
+// Anything else releases the hold, and an unreadable state never holds.
+func (d *Daemon) queuedInputHeld(ctx context.Context, c *candidate, at time.Time) bool {
+	held, ok := d.queuedInput.held(c.session.ID, at)
+	if !ok {
+		return false
+	}
+	unchanged := c.standingOnly() || (c.resolved && !held.updated.IsZero() && c.issue.UpdatedAt.Equal(held.updated))
+	if unchanged {
+		if state, err := d.db.GraphReplyAdmissionState(ctx, c.session.ID); err == nil && state == held.state {
+			return true
+		}
+	}
+	d.queuedInput.clear(c.session.ID)
+	return false
+}
+
 // candidateHold contains only the metadata defining an observed admission hold.
 // It never participates in eligibility or retry bookkeeping.
 type candidateHold struct {
@@ -3526,6 +3561,8 @@ func (d *Daemon) observeCandidateHold(ctx context.Context, c *candidate, at time
 		hold = candidateHold{kind: "report-recovery", key: row.Key, state: row.State, nextAt: row.NextAt}
 	} else if row, held := d.prepFailures.hold(c.session.ID, at); held {
 		hold = candidateHold{kind: "preparation", reason: row.Reason, nextAt: row.NextAt}
+	} else if d.queuedInputHeld(ctx, c, at) {
+		hold = candidateHold{kind: "queued-owner-input", reason: "owner comment queued until the workflow asks its next question"}
 	} else {
 		delete(d.holdDiagnostics, c.session.ID)
 		return false
