@@ -512,6 +512,7 @@ type Daemon struct {
 	stoppedDebt        stoppedResults
 	recoveries         reportRecoveryCache
 	prepFailures       prepareFailures
+	queuedInput        queuedInput
 	diagnosticRedactor *redact.Redactor
 	pool               *pool
 	// coordinator is one reserved slot for Implement coordinator bookkeeping,
