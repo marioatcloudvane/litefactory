@@ -218,12 +218,17 @@ func prepare(
 		req.researchDefinition != nil && graphexec.ImplementSyncResolver(req.researchDefinition.Profile, req.researchNode)
 	// A Spike or Bug agent whose delivery preparation met a base merge
 	// conflict resolves that conflict itself (#1560).
+	handoff := false
 	if !syncResolver && !storyWorker && req.researchDefinition != nil && req.researchInstance > 0 {
-		if syncResolver, err = deliveryConflictHandoff(ctx, opts.DB, req.researchDefinition.Profile, req.researchInstance, req.researchNode); err != nil {
+		if handoff, err = deliveryConflictHandoff(ctx, opts.DB, req.researchDefinition.Profile, req.researchInstance, req.researchNode); err != nil {
 			return nil, err
 		}
 	}
-	storyMerge, err := startStoryMerge(ctx, storyWorker || syncResolver, worktree, opts.remote()+"/"+repo.BaseBranch, repo.BaseBranch, sync, author)
+	mergeSync := sync
+	if handoff {
+		syncResolver, mergeSync = true, handoffMergeSync(sync)
+	}
+	storyMerge, err := startStoryMerge(ctx, storyWorker || syncResolver, worktree, opts.remote()+"/"+repo.BaseBranch, repo.BaseBranch, mergeSync, author)
 	if err != nil {
 		return nil, err
 	}
@@ -1734,6 +1739,20 @@ func parentSessionArtifacts(ctx context.Context, opts Options, worktreeDir strin
 		}
 	}
 	return dir, files
+}
+
+// handoffMergeSync is the base observation a Spike or Bug agent handed a
+// delivery conflict starts its merge from (#1560). Delivery's final base merge
+// runs whatever the automatic sync policy says, so the conflict exists even
+// when this run's sync was skipped (auto-sync off, a Sync: Off label or the
+// behind cap); such a skip is treated as the blocked merge it stands for. A
+// skip made while task reconciliation is unresolved is kept: merging then
+// would conceal it.
+func handoffMergeSync(sync syncResult) syncResult {
+	if sync.Outcome == syncOutcomeSkipped && sync.Behind > 0 && (sync.Task == nil || !preparationSyncDeferred(*sync.Task)) {
+		sync.Outcome = syncOutcomeBlocked
+	}
+	return sync
 }
 
 // startStoryMerge gives a story worker its conflict with the feature branch,

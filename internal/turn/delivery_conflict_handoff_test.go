@@ -14,7 +14,9 @@ import (
 	"time"
 
 	"github.com/cloudvane/litefactory/internal/agent"
+	"github.com/cloudvane/litefactory/internal/git"
 	"github.com/cloudvane/litefactory/internal/github"
+	"github.com/cloudvane/litefactory/internal/gittest"
 	"github.com/cloudvane/litefactory/internal/graphexec"
 	"github.com/cloudvane/litefactory/internal/store"
 	"github.com/cloudvane/litefactory/internal/submission"
@@ -235,4 +237,52 @@ func TestDeliveryConflictHandoffFollowsTheLatestPreparation(t *testing.T) {
 	step("prepare", "done", nil)
 	step("review", "ready", nil)
 	want("spike", false)
+}
+
+// #1560: a Spike or Bug agent handed a delivery conflict gets the conflicted
+// base merge started in its checkout even when its own base sync was skipped
+// (auto-sync off, a Sync: Off label or the behind cap), but never while task
+// reconciliation is unresolved.
+func TestDeliveryConflictHandoffStartsTheMergeWhenSyncWasSkipped(t *testing.T) {
+	for _, taskDeferred := range []bool{false, true} {
+		t.Run(fmt.Sprint("task deferred ", taskDeferred), func(t *testing.T) {
+			const branch = "lf/1560-task"
+			repo := gittest.New(t)
+			repo.Git("branch", branch)
+			binary, err := git.Resolve(t.Context())
+			mustProgress(t, err)
+			clone, err := binary.Open(t.Context(), repo.Dir)
+			mustProgress(t, err)
+			ensured, err := git.EnsureWorktree(t.Context(), clone, git.EnsureWorktreeOptions{Dir: filepath.Join(t.TempDir(), "task"), Branch: branch, BaseBranch: gittest.DefaultBranch})
+			mustProgress(t, err)
+			tree := ensured.Worktree
+			mustProgress(t, os.WriteFile(filepath.Join(tree.Path(), "change.txt"), []byte("spike change\n"), 0600))
+			deliveryGit(t, tree.Path(), "add", "change.txt")
+			deliveryGit(t, tree.Path(), "commit", "--quiet", "-m", "Spike change")
+			repo.WriteFile("change.txt", "main change\n")
+			repo.Commit("Conflicting base change")
+			repo.Git("push", "--quiet", "origin", gittest.DefaultBranch)
+			mustProgress(t, clone.Fetch(t.Context(), "origin"))
+
+			task := syncResult{Outcome: syncOutcomeUpToDate}
+			if taskDeferred {
+				task = syncResult{Outcome: syncOutcomeBlocked, Behind: 1}
+			}
+			skipped := syncResult{Outcome: syncOutcomeSkipped, Behind: 1, Reason: "auto-sync is turned off for this repository", Task: &task}
+			author := git.Author{Name: "Test", Email: "test@example.invalid"}
+			base := "origin/" + gittest.DefaultBranch
+			merge, err := startStoryMerge(t.Context(), true, tree, base, gittest.DefaultBranch, handoffMergeSync(skipped), author)
+			mustProgress(t, err)
+			started := exec.Command("git", "-C", tree.Path(), "rev-parse", "--verify", "--quiet", "MERGE_HEAD").Run() == nil
+			if taskDeferred {
+				if started {
+					t.Fatal("a merge was started while task reconciliation is unresolved")
+				}
+				return
+			}
+			if !started || merge == nil || merge.FeatureBranch != gittest.DefaultBranch || !slices.Equal(merge.Conflicts, []string{"change.txt"}) {
+				t.Fatalf("handed-over conflict not started in the checkout: started=%t merge=%+v", started, merge)
+			}
+		})
+	}
 }
