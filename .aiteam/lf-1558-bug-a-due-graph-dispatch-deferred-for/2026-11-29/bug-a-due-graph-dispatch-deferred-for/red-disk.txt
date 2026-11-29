@@ -1,0 +1,6 @@
+--- FAIL: TestLowDiskNamesTheHeldGraphDispatch (0.07s)
+    tick_test.go:1941: no INFO line names the dispatch held by the disk guard
+        logs:
+FAIL
+FAIL	github.com/cloudvane/litefactory/internal/daemon	0.975s
+FAIL
