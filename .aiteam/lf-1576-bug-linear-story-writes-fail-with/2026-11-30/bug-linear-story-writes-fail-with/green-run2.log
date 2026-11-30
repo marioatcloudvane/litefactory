@@ -1,0 +1,6 @@
+--- PASS: TestContentEquivalentLinearStarListMarker (0.00s)
+--- PASS: TestUpdateContentConflictQuotesCoversLine (0.00s)
+--- PASS: TestContentEquivalentStoryWithCodeQuotesAndSection (0.00s)
+--- PASS: TestUpdateContentConflictNamesDifferingLine (0.00s)
+--- PASS: TestScaffoldEntities (0.01s)
+ok  	github.com/cloudvane/litefactory/internal/linear	0.587s

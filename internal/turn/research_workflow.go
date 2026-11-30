@@ -580,6 +580,11 @@ func (w *researchWorkflow) publishFailure(ctx context.Context, scope func(contex
 	}
 	bookkeeping := context.WithoutCancel(ctx)
 	source, err := w.opts.DB.LatestGraphNodeAttempt(bookkeeping, w.admission.Instance.ID, step.Node)
+	if errors.Is(err, store.ErrNotFound) {
+		// The step failed before it reserved an attempt: there is no source to
+		// report from, and the step's own error is the whole account.
+		return nil
+	}
 	if err != nil {
 		return err
 	}

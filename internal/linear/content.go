@@ -276,7 +276,10 @@ func comparableContent(body string) string {
 		}
 		probe := contentLinkDestination.ReplaceAllString(line, "]()")
 		if story {
-			probe = strings.ReplaceAll(probe, "<br>", "")
+			// An escaped or referenced backtick or '<' is a literal
+			// character, Linear's stored form of the renderer's entity
+			// (#1576), not inline code or HTML.
+			probe = strings.ReplaceAll(storyText(probe), "<br>", "")
 		}
 		// A table row is one line, so inline code or HTML inside its cells
 		// cannot span lines; its cells keep those characters untouched.
@@ -335,12 +338,8 @@ func comparableContent(body string) string {
 								rules[j] += ":"
 							}
 						}
+						// Story rows are reduced to their text in one pass below.
 						for j, cells := range rows {
-							if j > 1 && story {
-								for k := range cells {
-									cells[k] = comparableTableCell(cells[k])
-								}
-							}
 							lines[i+j] = "|" + strings.Join(cells, "|") + "|"
 						}
 						i = end - 1
@@ -357,8 +356,9 @@ func comparableContent(body string) string {
 		// line is compared decoded in full.
 		// Linear also escapes those literal inline markers on prose and list
 		// lines, as it does in table cells.
-		if story {
-			line = storyMarkerEscapes.Replace(decodeEntities(line))
+		// Story lines compare as the text they show (#1576).
+		if story && !strings.HasPrefix(line, "|") {
+			line = storyText(line)
 		}
 		line = comparableEmphasisLine(line)
 		if depth, ok := contentListItem(line); ok {
@@ -593,18 +593,54 @@ func decodeEntities(s string) string {
 	})
 }
 
-// storyMarkerEscapes drops Linear's backslash before a literal inline marker
-// the story renderer wrote (\_, \*, \[, \]); it applies to story lines only.
-var storyMarkerEscapes = strings.NewReplacer(`\_`, "_", `\*`, "*", `\[`, "[", `\]`, "]")
+// storyText reduces a factory story line to the text it shows. The renderer
+// writes punctuation as decimal entities (&#46;); Linear stores the characters
+// and backslash-escapes literal inline markers (\_, \*, \[, \], \`, \|, \<,
+// \>). Both forms are the same literal character. A literal '<' or backtick
+// stays encoded, so it still differs from a raw one, which opens HTML or code
+// (#1576). Named and hex references and other escapes stay as written.
+func storyText(line string) string {
+	var b strings.Builder
+	literal := func(c byte) {
+		switch c {
+		case '<':
+			b.WriteString("&lt;")
+		case '`':
+			b.WriteString("&#96;")
+		default:
+			b.WriteByte(c)
+		}
+	}
+	for i := 0; i < len(line); i++ {
+		if line[i] == '\\' && i+1 < len(line) && strings.IndexByte(storyEscapedMarkers, line[i+1]) >= 0 {
+			i++
+			literal(line[i])
+			continue
+		}
+		if line[i] == '&' {
+			if loc := punctuationEntity.FindStringIndex(line[i:]); loc != nil && loc[0] == 0 {
+				if decoded := decodeEntities(line[i : i+loc[1]]); decoded != line[i:i+loc[1]] {
+					literal(decoded[0])
+					i += loc[1] - 1
+					continue
+				}
+			}
+		}
+		b.WriteByte(line[i])
+	}
+	return b.String()
+}
+
+const storyEscapedMarkers = "_*[]`|<>"
 
 // storyTableRowText compares a factory story table row by its text. Linear
 // stores an escaped cell pipe (\| or &#124;) as a bare "|", which changes the
 // cell count, so rows are reduced to their cell texts in order, with rule cells
-// canonical and the renderer's punctuation entities decoded. Linear also
-// escapes literal inline markers in cells (\_, \*, \`, \[, \]), so those
-// escapes compare equal to the bare marker the factory wrote.
+// canonical and each line reduced to its text by storyText.
 func storyTableRowText(line string) string {
-	line = strings.NewReplacer(`\|`, "|", "\\`", "`").Replace(storyMarkerEscapes.Replace(decodeEntities(line)))
+	// A row is one line, so a cell backtick cannot open code across lines;
+	// Linear escapes the renderer's bare ones (\`), so both compare equal.
+	line = strings.ReplaceAll(storyText(line), "&#96;", "`")
 	var cells []string
 	for _, cell := range strings.Split(line, "|") {
 		cell = strings.Join(strings.Fields(cell), " ")
@@ -617,10 +653,4 @@ func storyTableRowText(line string) string {
 		cells = append(cells, cell)
 	}
 	return "|" + strings.Join(cells, " ") + "|"
-}
-
-// comparableTableCell decodes character references inside a story table
-// body cell, where Linear stores the plain characters.
-func comparableTableCell(cell string) string {
-	return decodeEntities(cell)
 }
