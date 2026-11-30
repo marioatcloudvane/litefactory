@@ -6,31 +6,22 @@ import (
 	"github.com/cloudvane/litefactory/internal/factorylib"
 	"github.com/cloudvane/litefactory/internal/factorylib/factorylibtest"
 	"github.com/cloudvane/litefactory/internal/teamsource/teamsourcetest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
 
 	"github.com/cloudvane/litefactory/internal/agent"
-	"github.com/cloudvane/litefactory/internal/config"
 	"github.com/cloudvane/litefactory/internal/graphexec"
 	"github.com/cloudvane/litefactory/internal/store"
 	"github.com/cloudvane/litefactory/internal/teamsource"
-	"github.com/cloudvane/litefactory/internal/testutil"
 )
 
 // This path uses production workflow restoration, execution, judge admission and
 // the result broker. Inference and the remote forge are controlled fixtures.
 func TestWorkflowJudgeInstructionsSurviveLibraryReinstallAndRestore(t *testing.T) {
 	ctx := t.Context()
-	root, err := os.MkdirTemp(testutil.ShortTempRoot(), "lf-jinst-")
-	mustProgress(t, err)
-	t.Cleanup(func() { _ = os.RemoveAll(root) })
-	root, err = filepath.EvalSymlinks(root)
-	mustProgress(t, err)
-	paths := config.NewPaths(root)
+	paths := advisoryTestPaths(t)
 	// Every write is an owner edit followed by a reinstall of the library.
 	write := func(name, body string) {
 		t.Helper()

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -73,7 +74,7 @@ func (r *Runner) judgeArguments(request agent.JudgeRequest, catalogPath string) 
 	if err != nil {
 		return nil, err
 	}
-	filesystem, err := judgeFilesystem(request)
+	filesystem, err := judgeFilesystem(request, r.paths.Home())
 	if err != nil {
 		return nil, err
 	}
@@ -107,31 +108,196 @@ func (r *Runner) judgeArguments(request agent.JudgeRequest, catalogPath string) 
 // judgePermissionProfile names the factory's read-confined shell profile.
 const judgePermissionProfile = "factory_judge"
 
-// judgeTempRoots are the shared temp directories the platform minimum makes
-// readable; they hold other runs' files, so the judge profile denies them.
+// judgeTempRoots includes lexical platform aliases as well as the canonical
+// temp location. The same set is validated and rendered; no rule precedence is
+// needed to make evidence readable.
 func judgeTempRoots() []string {
-	roots := []string{"/private/tmp", "/private/var/tmp", "/tmp", "/var/tmp"}
-	if dir, err := filepath.EvalSymlinks(os.TempDir()); err == nil {
-		roots = append(roots, filepath.Clean(dir))
+	roots := []string{"/private/tmp", "/private/var/tmp", "/tmp", "/var/tmp", filepath.Clean(os.TempDir())}
+	for _, root := range slices.Clone(roots) {
+		if resolved, err := canonicalJudgePath(root); err == nil {
+			roots = append(roots, resolved)
+		}
 	}
-	return roots
+	return uniqueJudgePaths(roots)
 }
 
-// judgeFilesystem renders the profile's filesystem table. ":minimal" is the
-// platform read set needed to run ordinary commands (system binaries and
-// libraries); it excludes home directories. More specific entries win, so the
-// checkout and context directories stay readable inside a denied temp root.
-// Nothing is writable.
-func judgeFilesystem(request agent.JudgeRequest) (string, error) {
+// canonicalJudgePath resolves existing ancestors too, so a not-yet-created
+// workspace cannot hide an unsafe placement behind a symlink.
+func canonicalJudgePath(path string) (string, error) {
+	if !filepath.IsAbs(path) || filepath.Clean(path) != path || strings.ContainsAny(path, "\x00\r\n") {
+		return "", fmt.Errorf("%w: judge path is not absolute and clean", agent.ErrInvalidRequest)
+	}
+	resolved, err := filepath.EvalSymlinks(path)
+	if err == nil {
+		return filepath.Clean(resolved), nil
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	}
+	// A dangling link is not a missing path: resolving only its parent
+	// would conceal the eventual target when it later appears.
+	if info, statErr := os.Lstat(path); statErr == nil && info.Mode()&os.ModeSymlink != 0 {
+		return "", fmt.Errorf("%w: judge path has an unresolved symlink", agent.ErrInvalidRequest)
+	}
+	parent := filepath.Dir(path)
+	if parent == path {
+		return "", err
+	}
+	resolved, err = canonicalJudgePath(parent)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(resolved, filepath.Base(path)), nil
+}
+
+func uniqueJudgePaths(paths []string) []string {
+	slices.Sort(paths)
+	return slices.Compact(paths)
+}
+
+func judgePathContains(parent, child string) bool {
+	relative, err := filepath.Rel(parent, child)
+	if err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+		return true
+	}
+	// EvalSymlinks preserves lexical case on case-insensitive filesystems.
+	// Compare existing ancestor identities while preserving missing suffixes.
+	// For a missing protected suffix, compare component case conservatively:
+	// rejecting an ambiguous spelling is safer than reopening private state
+	// when that directory is subsequently created.
+	parentBase := parent
+	var parentTail []string
+	var parentInfo os.FileInfo
+	for {
+		parentInfo, err = os.Stat(parentBase)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, os.ErrNotExist) || filepath.Dir(parentBase) == parentBase {
+			return false
+		}
+		parentTail = append(parentTail, filepath.Base(parentBase))
+		parentBase = filepath.Dir(parentBase)
+	}
+	var childTail []string
+	for current := child; ; current = filepath.Dir(current) {
+		if childInfo, err := os.Stat(current); err == nil && os.SameFile(parentInfo, childInfo) {
+			if len(parentTail) > len(childTail) {
+				return false
+			}
+			for i := range parentTail {
+				if !strings.EqualFold(parentTail[len(parentTail)-1-i], childTail[len(childTail)-1-i]) {
+					return false
+				}
+			}
+			return true
+		}
+		if filepath.Dir(current) == current {
+			return false
+		}
+		childTail = append(childTail, filepath.Base(current))
+	}
+}
+
+func judgePathsOverlap(a, b string) bool { return judgePathContains(a, b) || judgePathContains(b, a) }
+
+func judgeDenyRoots(factoryHomes ...string) ([]string, error) {
+	roots := judgeTempRoots()
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range []string{".ssh", ".aws", ".azure", ".gnupg", ".kube", ".config", ".codex", ".litefactory"} {
+		roots = append(roots, filepath.Join(home, name))
+	}
+	for _, home := range factoryHomes {
+		if home != "" && home != "." {
+			roots = append(roots, home)
+		}
+	}
+	for _, root := range slices.Clone(roots) {
+		canonical, err := canonicalJudgePath(root)
+		if err != nil {
+			return nil, fmt.Errorf("judge deny root: %w", err)
+		}
+		roots = append(roots, canonical)
+	}
+	return uniqueJudgePaths(roots), nil
+}
+
+// ValidateAdvisoryWorkspace rejects unsafe placement before allocation. The
+// parent must be private feature scratch space, outside factory state, temp,
+// private homes and shared system runtime locations.
+func ValidateAdvisoryWorkspace(factoryHome, parent string) error {
+	canonicalHome, err := canonicalJudgePath(factoryHome)
+	if err != nil {
+		return fmt.Errorf("unsafe advisory factory home: %w", err)
+	}
+	canonicalParent, err := canonicalJudgePath(parent)
+	if err != nil {
+		return fmt.Errorf("unsafe advisory workspace: %w", err)
+	}
+	denied, err := judgeDenyRoots(canonicalHome)
+	if err != nil {
+		return err
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return err
+	}
+	canonicalUserHome, err := canonicalJudgePath(home)
+	if err != nil {
+		return err
+	}
+	if canonicalParent == canonicalUserHome {
+		return fmt.Errorf("unsafe advisory workspace: user home is shared")
+	}
+	for _, root := range append(denied, "/", "/bin", "/sbin", "/usr", "/lib", "/lib64", "/etc", "/dev", "/proc", "/sys", "/run", "/var", "/private/var", "/private/etc", "/System", "/Library") {
+		// Filesystem root is forbidden as a grant itself, rather than as an
+		// ancestor of every possible workspace.
+		if root == "/" {
+			if canonicalParent == root {
+				return fmt.Errorf("unsafe advisory workspace: filesystem root")
+			}
+			continue
+		}
+		resolved, err := canonicalJudgePath(root)
+		if err != nil {
+			return err
+		}
+		if judgePathsOverlap(canonicalParent, resolved) {
+			return fmt.Errorf("unsafe advisory workspace %q overlaps protected root %q", canonicalParent, resolved)
+		}
+	}
+	return nil
+}
+
+// judgeFilesystem renders narrow canonical read grants and the same deny set
+// used to validate them. Nothing is writable. Overlapping reads fail before
+// the provider is launched, regardless of the client's precedence rules.
+func judgeFilesystem(request agent.JudgeRequest, factoryHomes ...string) (string, error) {
+	denied, err := judgeDenyRoots(factoryHomes...)
+	if err != nil {
+		return "", err
+	}
 	entries := []string{mcpQuote(":minimal") + `="read"`}
-	for _, root := range judgeTempRoots() {
+	for _, root := range denied {
 		entries = append(entries, mcpQuote(root)+`="deny"`)
 	}
 	for _, dir := range append([]string{request.Invocation.WorkingDirectory}, request.Invocation.ReadableDirectories...) {
-		if !filepath.IsAbs(dir) || filepath.Clean(dir) != dir || strings.ContainsAny(dir, "\x00\r\n") {
-			return "", fmt.Errorf("%w: judge read root is not canonical", agent.ErrInvalidRequest)
+		canonical, err := canonicalJudgePath(dir)
+		if err != nil {
+			return "", err
 		}
-		entries = append(entries, mcpQuote(dir)+`="read"`)
+		if canonical == "/" {
+			return "", fmt.Errorf("%w: judge read root is filesystem root", agent.ErrInvalidRequest)
+		}
+		for _, root := range denied {
+			if judgePathsOverlap(canonical, root) {
+				return "", fmt.Errorf("%w: judge read root %q overlaps denied root %q", agent.ErrInvalidRequest, canonical, root)
+			}
+		}
+		entries = append(entries, mcpQuote(canonical)+`="read"`)
 	}
 	return "{" + strings.Join(entries, ",") + "}", nil
 }

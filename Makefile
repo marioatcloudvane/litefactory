@@ -175,6 +175,10 @@ RACE_TESTS_store := \
 	TestWorkflowBoundaryAmbiguousPriorEvidenceStops \
 	TestWorkflowBoundaryWorktreeCleanupRetainsAdmission
 RACE_TESTS_turn := \
+	TestAdvisoryRecoveryRejectsFIFOWithoutBlockingOpeners \
+	TestAdvisoryRecoveryPreservesActiveAndUnexpired \
+	TestAdvisoryDiscoveryLockCancellation \
+	TestAdvisoryConcurrentOpen \
 	TestTaskAdvisoryRunnerBoundBrokerAndLostReplyRecovery \
 	TestPlanParallelGrowthReselectsInvalidatedStage \
 	TestPlanParallelCachedProjectionRechecksGuards \
@@ -505,8 +509,12 @@ RACE_TESTS_cli := \
 	TestMeterTextDetailsExposeMeasurementsAndProvenance \
 	TestTeamBindingProcessHelper
 
+# An explicit template keeps macOS mktemp inside the sandbox's TMPDIR.
 test:
 	@set -e; \
+	summary="$$(mktemp "$${TMPDIR:-/tmp}/lf-test-summary.XXXXXX")"; \
+	trap 'rm -f "$$summary"' EXIT HUP INT TERM; \
+	$(GO) build -o "$$summary" ./scripts/test-summary; \
 	selected="$$($(GO) list $(PKGS))"; \
 	mixed="$$($(GO) list $(MIXED_PACKAGES) | tr '\n' ' ')"; \
 	full_race=""; mixed_selected=""; \
@@ -516,15 +524,15 @@ test:
 	    *) full_race="$$full_race $$pkg" ;; \
 	  esac; \
 	done; \
-	if [ -n "$$full_race" ]; then $(GO) test -race -timeout=$(TEST_TIMEOUT) $$full_race; fi; \
-	if [ -n "$$mixed_selected" ]; then $(GO) test -timeout=$(TEST_TIMEOUT) $$mixed_selected; fi; \
+	if [ -n "$$full_race" ]; then "$$summary" $(GO) test -race -timeout=$(TEST_TIMEOUT) $$full_race; fi; \
+	if [ -n "$$mixed_selected" ]; then "$$summary" $(GO) test -timeout=$(TEST_TIMEOUT) $$mixed_selected; fi; \
 	for pkg in $$mixed_selected; do \
 	  case $$pkg in \
 	    */turn) tests='$(subst $(space),|,$(strip $(RACE_TESTS_turn)))' ;; \
 	    */store) tests='$(subst $(space),|,$(strip $(RACE_TESTS_store)))' ;; \
 	    */cli) tests='$(subst $(space),|,$(strip $(RACE_TESTS_cli)))' ;; \
 	  esac; \
-	  $(GO) test -race -timeout=$(TEST_TIMEOUT) -run "^($$tests)"'$$' $$pkg; \
+	  "$$summary" $(GO) test -race -timeout=$(TEST_TIMEOUT) -run "^($$tests)"'$$' $$pkg; \
 	done
 
 ## test-fast: run the test suite without the race detector

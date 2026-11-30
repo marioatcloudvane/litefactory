@@ -27,7 +27,7 @@ func TestJudgeRejectsInvalidRequestBeforeLaunch(t *testing.T) {
 		{"missing catalog", func(request *agent.JudgeRequest) { request.Invocation.MCPLaunch = nil }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dir := t.TempDir()
+			dir := judgeEvidenceDir(t)
 			launch, err := agent.NewMCPLaunchSpec("/usr/bin/false", filepath.Join(dir, "descriptor.json"), "judge-attempt", agent.JudgeToolNames()...)
 			if err != nil {
 				t.Fatal(err)
@@ -43,7 +43,7 @@ func TestJudgeRejectsInvalidRequestBeforeLaunch(t *testing.T) {
 }
 
 func TestJudgeCancelledBeforeLaunch(t *testing.T) {
-	dir := t.TempDir()
+	dir := judgeEvidenceDir(t)
 	launch, err := agent.NewMCPLaunchSpec("/usr/bin/false", filepath.Join(dir, "descriptor.json"), "cancelled-judge", agent.JudgeToolNames()...)
 	if err != nil {
 		t.Fatal(err)
@@ -58,7 +58,7 @@ func TestJudgeCancelledBeforeLaunch(t *testing.T) {
 }
 
 func TestJudgeMissingClientIsAvailability(t *testing.T) {
-	dir := t.TempDir()
+	dir := judgeEvidenceDir(t)
 	binary := filepath.Join(dir, "missing-client")
 	launch, err := agent.NewMCPLaunchSpec("/usr/bin/false", filepath.Join(dir, "descriptor.json"), "missing-judge", agent.JudgeToolNames()...)
 	if err != nil {
@@ -107,7 +107,7 @@ func TestJudgeAvailabilityStatusBoundary(t *testing.T) {
 // catalogue prints one line over the 1 MiB line budget.
 func newOversizedCodexFixture(t *testing.T, catalogue string) (*Runner, agent.JudgeRequest, *bytes.Buffer) {
 	t.Helper()
-	dir := t.TempDir()
+	dir := judgeEvidenceDir(t)
 	binary := filepath.Join(t.TempDir(), "codex")
 	script := `#!/bin/sh
 case "$1" in

@@ -1,0 +1,48 @@
+{
+  "result": {
+    "outcome": "completed",
+    "comment": "Drafted the story to restore evidence reads for Codex judge, task advisory and brainstorm runs while preserving private-data restrictions and workspace cleanup. It retains all five research outcomes, including regression proof and the later owner check. Repository history access remains excluded. I assumed macOS is the reported failure environment and Linux must preserve the same permission boundary. The owner reviews the intent and boundaries at the story gate; technical design and acceptance detail belong to the later stages.",
+    "payload": {
+      "plan": {
+        "storyrequest": {
+          "operation": "create",
+          "draft": {
+            "key": "story-001",
+            "name": "Restore safe workspace reads for Codex advisory runs",
+            "user_story": {
+              "actor": "Litefactory owner using Codex for judge, task advisory or brainstorm runs",
+              "want": "each run to read the repository snapshot and context prepared for it while private data stays blocked",
+              "benefit": "receive useful assessments based on the supplied evidence without exposing secrets or other runs",
+              "notes": [
+                "Covers: O-01, O-02, O-03, O-04, O-05",
+                "Assumption: macOS is the reported failure environment; the same separation of allowed and denied locations must hold on Linux.",
+                "Assumption: a real verdict means the judge can assess its supplied evidence; it does not require a favorable verdict."
+              ]
+            },
+            "problem": "Codex advisory runs can be blocked from reading the evidence that Litefactory prepared for them. The judge can then report that it is unable to assess instead of giving a verdict. Task advisory and brainstorm runs share the affected setup. Restoring those reads must preserve privacy and avoid leaving abandoned workspaces behind.",
+            "in_scope": [
+              "Restore judge access to its pinned repository snapshot and both prepared context documents so it can return a real verdict.",
+              "Restore equivalent evidence access for Codex task advisory and brainstorm-scan runs.",
+              "Keep required readable locations outside every denied location, without relying on which permission rule takes precedence.",
+              "Clean abandoned workspaces older than one run limit on the next workspace opening or daemon start; preserve cleanup after normal runs.",
+              "Include regression proof of the broken and restored permission boundary, opt-in verification with real Codex, and an owner check of a saved Plan judge run after deployment."
+            ],
+            "not_in_scope": [
+              "N-01 Making `git` commands work inside the judge checkout is out of scope (agent's call)\nThe checkout is a git worktree whose `.git` points into the clone under `$LF_HOME`; the profile does not grant that, so `git log` there fails. Granting it would expose the clone's git directory and config. File reads (cat, rg, ls) are what the judge needs. Separate issue if wanted.",
+              "N-02 No change to the Claude run sandbox from #1465 (`internal/harness/sandbox.go`) (agent's call)\nIt is not on the Codex judge path (see F-04).",
+              "N-03 No change to the Claude judge unless the opt-in check shows it is also broken (agent's call)",
+              "K-01 Still refused to the judge: the private Codex home with the auth link, other runs' temp files, `$LF_HOME` secrets/config/db, `~/.ssh` etc., all writes, and network (agent's call)",
+              "K-02 Prompt contract unchanged: the judge is told its repository path and the two context file paths; their names `result.md`, `discussion.md` stay (agent's call)",
+              "K-03 Workspace is still private (0700) and removed after each run, including its worktree registration (agent's call)"
+            ],
+            "dependencies": {
+              "story_keys": [],
+              "issue_refs": []
+            },
+            "frontend": false
+          }
+        }
+      }
+    }
+  }
+}

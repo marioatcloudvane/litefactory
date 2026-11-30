@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -56,6 +57,7 @@ func CaptureTaskAdvisoryGuidance(ctx context.Context, paths config.Paths, analys
 // TaskAdvisoryRunner reuses the provider's enforced read-only judge transport.
 // It has no forge publisher, owner action invocation or workflow result service.
 type TaskAdvisoryRunner struct {
+	Logger     *slog.Logger
 	DB         *store.DB
 	Paths      config.Paths
 	Executable string
@@ -268,24 +270,15 @@ func (r *TaskAdvisoryRunner) Recover(ctx context.Context, in taskdiscussion.RunR
 }
 
 func (r *TaskAdvisoryRunner) openTaskAdvisoryWorkspace(ctx context.Context, in taskdiscussion.RunRequest, g TaskAdvisoryGuidance) (_ *judgeWorkspace, returnedErr error) {
-	root, err := os.MkdirTemp("", "lf-task-advisory-")
+	w, err := openAdvisoryWorkspace(ctx, advisoryWorkspaceOptions{paths: r.Paths, kind: "task-advisory", git: r.Git, logger: r.Logger})
 	if err != nil {
 		return nil, err
 	}
-	w := &judgeWorkspace{root: root}
 	defer func() {
 		if returnedErr != nil {
 			returnedErr = errors.Join(returnedErr, w.close(context.WithoutCancel(ctx)))
 		}
 	}()
-	w.root, err = filepath.EvalSymlinks(root)
-	if err != nil {
-		return nil, err
-	}
-	w.repo, w.context = filepath.Join(w.root, "repo"), filepath.Join(w.root, "context")
-	if err = os.Mkdir(w.context, 0700); err != nil {
-		return nil, err
-	}
 	evidence, err := json.Marshal(struct {
 		Basis   taskdiscussion.Basis `json:"basis"`
 		Context json.RawMessage      `json:"context"`
@@ -299,17 +292,23 @@ func (r *TaskAdvisoryRunner) openTaskAdvisoryWorkspace(ctx context.Context, in t
 	if g.RepositoryPath != "" && in.Basis.Commit != "" && r.Git != nil {
 		clone, e := r.Git.Open(ctx, g.RepositoryPath)
 		if e == nil {
-			_, e = clone.WorktreeAdd(ctx, w.repo, git.WorktreeAddOptions{Branch: in.Basis.Commit, Detach: true})
+			e = w.checkout(ctx, clone, in.Basis.Commit)
 		}
 		if e == nil {
 			w.clone, w.commit = clone, in.Basis.Commit
 		} else {
+			if errors.Is(e, errAdvisoryWorkspaceIntegrity) {
+				return nil, e
+			}
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
 			w.gap = "Captured repository checkout is unavailable."
 		}
 	} else {
 		w.gap = "No captured repository checkout is available."
 	}
-	if w.clone == nil {
+	if w.commit == "" {
 		if err = os.MkdirAll(w.repo, 0700); err != nil {
 			return nil, err
 		}
