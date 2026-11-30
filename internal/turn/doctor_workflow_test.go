@@ -163,3 +163,25 @@ func TestDoctorAskThenOwnerReplyResumes(t *testing.T) {
 		t.Fatalf("instance %+v", instance)
 	}
 }
+
+// The Doctor runs on a standalone Bug task: its own admission, not the task's
+// Bug admission, governs its graph steps (#1573).
+func TestDoctorRunsOnStandaloneBugTask(t *testing.T) {
+	calls := 0
+	runner := lifecycleMCPHost(func(_ context.Context, req agent.Request) (*agent.RunResult, error) {
+		calls++
+		submitLiveResult(t, req, doctorDoneJSON)
+		return &agent.RunResult{Outcome: agent.OutcomeSucceeded, ResultText: "done", FinishedAt: time.Now()}, nil
+	})
+	f, forge, req := doctorFixture(t, runner)
+	_, err := f.db.AdmitWorkflow(t.Context(), store.TaskWorkflowAdmission{SessionID: f.session.ID, Version: 1, Family: "standalone", Workflow: "bug"})
+	mustProgress(t, err)
+	earlierRun(t, f, store.RunFailed)
+	out, err := Execute(t.Context(), f.opts, req)
+	if err != nil || calls != 1 || forge.attemptCount() != 1 {
+		t.Fatalf("doctor on a Bug task: %+v calls=%d posts=%d err=%v", out, calls, forge.attemptCount(), err)
+	}
+	if instance := doctorInstance(t, f); instance.Status != store.GraphSucceeded {
+		t.Fatalf("instance %+v", instance)
+	}
+}

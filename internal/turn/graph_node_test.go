@@ -829,3 +829,36 @@ func TestGraphTimeoutSettlementRestoresMissingStopBeforeRetry(t *testing.T) {
 		}
 	}
 }
+
+// A Doctor step runs on a standalone Bug task: the task's Bug admission does
+// not bind the Doctor, which its launch admission already allows (#1573).
+func TestGraphNodeDoctorRunsOnStandaloneBugTask(t *testing.T) {
+	f := newFixture(t, nil)
+	if _, err := f.db.AdmitWorkflow(t.Context(), store.TaskWorkflowAdmission{SessionID: f.session.ID, Version: 1, Family: "standalone", Workflow: "bug"}); err != nil {
+		t.Fatal(err)
+	}
+	p, err := graphexec.ParseProfile([]byte(`digraph {team=test;mode=doctor;profile_version=1;start=work;
+ work [lf_action=lf_doctor_work,lf_outcomes="done,failed"];
+ end [lf_terminal=true]; work -> end [on=done]; work -> end [on=failed];}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	def, err := f.db.CreateGraphDefinition(t.Context(), store.GraphDefinition{Team: p.Team, Mode: string(p.Mode), ProfileVersion: p.ProfileVersion, Path: "test/doctor.dot", Digest: p.Digest, CreatedAt: at})
+	if err != nil {
+		t.Fatal(err)
+	}
+	instance, err := f.db.CreateGraphInstance(t.Context(), store.GraphInstance{SessionID: f.session.ID, DefinitionID: def.ID, Status: store.GraphRunning, CurrentNode: p.Start, StartedAt: at, NextDueAt: at})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &graphTestHandler{results: map[string][]ActivityResult{"work": {{Outcome: "done"}}}}
+	req := GraphNodeRequest{Profile: p, InstanceID: instance.ID, At: at, NextDueAt: at.Add(time.Minute)}
+	if err := req.Activities.Register("lf_doctor_work", h); err != nil {
+		t.Fatal(err)
+	}
+	out, err := ExecuteNodeAction(t.Context(), f.opts, req)
+	if err != nil || len(h.calls) != 1 || out.NextNode != "end" {
+		t.Fatalf("doctor step on a Bug task: %+v calls=%d err=%v", out, len(h.calls), err)
+	}
+}
