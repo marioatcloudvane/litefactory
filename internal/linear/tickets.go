@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"regexp"
 	"slices"
@@ -380,8 +381,11 @@ func (c *Client) UpdateContent(ctx context.Context, ref ticket.Ref, revision str
 		return ticket.Snapshot{}, err
 	}
 	if observed.Title != title.String() || !ContentEquivalent(body.String(), observed.Body) {
-		c.logContentDifference(ctx, ref, title.String(), body.String(), observed)
-		return ticket.Snapshot{}, failure("update content", ticket.Conflict, "content readback differs")
+		message := "content readback differs"
+		if where := c.logContentDifference(ctx, ref, title.String(), body.String(), observed); where != "" {
+			message += " at " + where
+		}
+		return ticket.Snapshot{}, failure("update content", ticket.Conflict, message)
 	}
 	return observed, nil
 }
@@ -726,12 +730,11 @@ func MissingModeLabels(labels map[string]string) []string {
 	return missing
 }
 
-// Log only the first differing comparison line, redacting before bounding it.
-// Raw provider revisions remain independent of this diagnostic.
-func (c *Client) logContentDifference(ctx context.Context, ref ticket.Ref, title, body string, observed ticket.Snapshot) {
-	if requestLogger.Load() == nil && !slog.Default().Enabled(ctx, slog.LevelDebug) {
-		return
-	}
+// Log only the first differing comparison line, redacting before bounding it,
+// and return it in short for the conflict error (#1576): field, comparison
+// line and a redacted excerpt of each side, or "" when redaction fails. Raw
+// provider revisions remain independent of this diagnostic.
+func (c *Client) logContentDifference(ctx context.Context, ref ticket.Ref, title, body string, observed ticket.Snapshot) string {
 	field, expected, actual := "body", comparableContent(body), comparableContent(observed.Body)
 	if title != observed.Title {
 		field, expected, actual = "title", title, observed.Title
@@ -753,15 +756,15 @@ func (c *Client) logContentDifference(ctx context.Context, ref ticket.Ref, title
 	redactor := redact.New(redact.Options{Token: c.token})
 	safeA, err := redactor.Apply(ctx, a, 64<<10)
 	if err != nil {
-		return
+		return ""
 	}
 	safeB, err := redactor.Apply(ctx, b, 64<<10)
 	if err != nil {
-		return
+		return ""
 	}
 	safeID, err := redactor.Apply(ctx, ref.Identity.RemoteID, 128)
 	if err != nil {
-		return
+		return ""
 	}
 	ra, rb := safeA.String(), safeB.String()
 	column := 0
@@ -777,9 +780,28 @@ func (c *Client) logContentDifference(ctx context.Context, ref ticket.Ref, title
 	wa, wb := differenceWindow(ra, column), differenceWindow(rb, column)
 	if l := requestLogger.Load(); l != nil {
 		l.WarnContext(ctx, "linear content readback differs", "ticket", safeID.String(), "field", field, "line", line+1, "column", column+1, "expected", wa, "observed", wb)
-		return
+	} else {
+		slog.DebugContext(ctx, "linear content readback differs", "ticket", safeID.String(), "field", field, "line", line+1, "column", column+1, "expected", wa, "observed", wb)
 	}
-	slog.DebugContext(ctx, "linear content readback differs", "ticket", safeID.String(), "field", field, "line", line+1, "column", column+1, "expected", wa, "observed", wb)
+	return fmt.Sprintf("%s line %d: expected %q, stored %q", field, line+1, excerptWindow(ra, column), excerptWindow(rb, column))
+}
+
+// excerptWindow returns the whole line when it is at most 120 bytes, so the
+// owner sees it as written; otherwise 120 bytes around offset, about 40
+// before, cut at UTF-8 rune starts, for an error message.
+func excerptWindow(s string, offset int) string {
+	if len(s) <= 120 {
+		return s
+	}
+	start := max(0, min(offset, len(s))-40)
+	for start > 0 && !utf8.RuneStart(s[start]) {
+		start--
+	}
+	end := min(len(s), start+120)
+	for end < len(s) && end > start && !utf8.RuneStart(s[end]) {
+		end--
+	}
+	return s[start:end]
 }
 
 // differenceWindow returns at most 256 bytes of s around offset, about 80
