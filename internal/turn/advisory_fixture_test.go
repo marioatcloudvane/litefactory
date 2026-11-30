@@ -17,6 +17,14 @@ func advisoryTestHome(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	operatorHome, err := os.MkdirTemp(cwd, ".advisory-operator-home-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(operatorHome) })
+	// Check sandboxes may deny the real operator's private directories.
+	// Keep the fixture's deny roots independent of that external state.
+	t.Setenv("HOME", operatorHome)
 	evidence, err := os.MkdirTemp(cwd, ".advisory-fixture-")
 	if err != nil {
 		t.Fatal(err)

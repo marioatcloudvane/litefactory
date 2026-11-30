@@ -16,6 +16,14 @@ func judgeEvidenceDir(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	operatorHome, err := os.MkdirTemp(cwd, ".judge-operator-home-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(operatorHome) })
+	// Tests run with private deny roots they own, even when an outer check
+	// sandbox refuses metadata reads in the real operator's home.
+	t.Setenv("HOME", operatorHome)
 	dir, err := os.MkdirTemp(cwd, ".judge-evidence-")
 	if err != nil {
 		t.Fatal(err)

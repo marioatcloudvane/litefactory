@@ -1,0 +1,4 @@
+=== RUN   TestJudgeAmbiguousPublicationRemainsPendingWithoutRerun
+--- PASS: TestJudgeAmbiguousPublicationRemainsPendingWithoutRerun (0.42s)
+PASS
+ok  	github.com/cloudvane/litefactory/internal/daemon	1.300s
