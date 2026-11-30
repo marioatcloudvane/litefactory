@@ -6,12 +6,11 @@ Research understands a request before anyone solves it. It reads the real code, 
 
 Research always runs as a graph. The flow is written in `teams/source/base-team/research/research.dot`; the code only supplies the steps. There is no repository setting that changes the route.
 
-## Two stages
+## One agent, one question at a time
 
-1. **Clarification.** An investigator agent studies the request against the code. If it needs an answer from you, it posts a question and the run waits. Otherwise it posts a report and hands on to shaping.
-2. **Shaping.** A shaping agent turns what was learned into a brief. It either asks you a question or shows you the current brief and asks whether it stands. The stage cannot finish on its own. Your reply `done` to the current review accepts it and posts the final report without another agent pass. Any other reply is treated as feedback, and the agent works again.
+One Research agent studies the request against the code, drafts the scope, and then asks you one question at a time: the one whose answer changes the most other questions. Every open question is kept in `RESEARCH_QUESTIONS.md`, which each comment links. After each answer the agent updates the list, drops what the answer settled, and asks a deeper follow-up or the next question. It finishes when no open question would change the goal or the in and out of scope; the rest are recorded as assumptions. Reply `proceed` to end the questions early: every open question takes its recommended answer. Your reply `done` to a review accepts the brief.
 
-The agents write two files into the task worktree: `RESEARCH_BRIEF.md` (the brief) and `RESEARCH_TECHNICAL.md` (technical notes). Both are generated from the same retained result, so they always match. A report, question or review is only posted when its files exist and match that result.
+The agent writes `RESEARCH_BRIEF.md` (the brief) and `RESEARCH_QUESTIONS.md` (the question list) into the session directory.
 
 ## Waiting for you
 
