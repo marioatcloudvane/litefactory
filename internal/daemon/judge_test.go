@@ -304,6 +304,21 @@ func newJudgeDaemon(t *testing.T, w *webhookFixture, origin ticket.Origin, servi
 func TestJudgeAmbiguousPublicationRemainsPendingWithoutRerun(t *testing.T) {
 	w := newWebhookFixture(t)
 	f := w.fixture
+	t.Cleanup(func() {
+		if !t.Failed() {
+			return
+		}
+		// Cleanup outlives the test context; keep diagnostic store reads bounded.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
+		defer cancel()
+		t.Logf("judge fixture worker log:\n%s", f.logs)
+		requests, requestErr := f.db.PendingJudgeRequests(ctx)
+		t.Logf("judge requests: %+v; error: %v", requests, requestErr)
+		for _, request := range requests {
+			attempts, attemptErr := f.db.ListJudgeAttempts(ctx, request.ID)
+			t.Logf("judge request %d attempts: %+v; error: %v", request.ID, attempts, attemptErr)
+		}
+	})
 	w.clock.mu.Lock()
 	w.clock.now = time.Now().UTC().Add(time.Minute)
 	w.clock.mu.Unlock()
@@ -352,15 +367,23 @@ func TestJudgeAmbiguousPublicationRemainsPendingWithoutRerun(t *testing.T) {
 	f.clock.advance(time.Minute)
 	f.settle()
 	if runner.calls.Load() != 1 {
-		requests, _ := f.db.PendingJudgeRequests(t.Context())
-		t.Fatalf("assessment launches=%d requests=%+v", runner.calls.Load(), requests)
+		requests, requestErr := f.db.PendingJudgeRequests(t.Context())
+		t.Fatalf("assessment launches=%d request_count=%d request_read_error=%v", runner.calls.Load(), len(requests), requestErr)
 	}
 	requests, err := f.db.PendingJudgeRequests(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(requests) != 1 || len(requests[0].Report) == 0 {
-		t.Fatalf("report was not saved before publication: %+v", requests)
+		type reportSummary struct {
+			ID          int64
+			ReportBytes int
+		}
+		summaries := make([]reportSummary, 0, len(requests))
+		for _, request := range requests {
+			summaries = append(summaries, reportSummary{ID: request.ID, ReportBytes: len(request.Report)})
+		}
+		t.Fatalf("report was not saved before publication: request_count=%d reports=%+v", len(requests), summaries)
 	}
 	saved := append([]byte(nil), requests[0].Report...)
 	pending, found, err := f.db.FindPendingReportDelivery(t.Context(), session.ID, 882)
@@ -394,6 +417,14 @@ func judgeAdvisoryTestHome(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Permission profiles inspect operator-private roots; host aliases must not
+	// decide whether this controlled publication fixture reaches its provider.
+	operatorHome, err := os.MkdirTemp(cwd, ".advisory-operator-home-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(operatorHome) })
+	t.Setenv("HOME", operatorHome)
 	evidence, err := os.MkdirTemp(cwd, ".advisory-fixture-")
 	if err != nil {
 		t.Fatal(err)

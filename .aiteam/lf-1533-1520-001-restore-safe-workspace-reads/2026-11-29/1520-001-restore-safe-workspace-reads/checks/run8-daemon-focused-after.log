@@ -1,0 +1,9 @@
+=== RUN   TestJudgeAmbiguousPublicationWithUnreadablePrivateRoot
+    judge_sandbox_test.go:55: controlled filesystem-denial reproduction: private HOME/.litefactory alias cannot be canonicalized; no native sandbox was launched
+--- PASS: TestJudgeAmbiguousPublicationWithUnreadablePrivateRoot (0.71s)
+=== RUN   TestJudgeOwnerBareCommandDurableAdvisory
+--- PASS: TestJudgeOwnerBareCommandDurableAdvisory (0.37s)
+=== RUN   TestJudgeAmbiguousPublicationRemainsPendingWithoutRerun
+--- PASS: TestJudgeAmbiguousPublicationRemainsPendingWithoutRerun (0.31s)
+PASS
+ok  	github.com/cloudvane/litefactory/internal/daemon	2.248s
