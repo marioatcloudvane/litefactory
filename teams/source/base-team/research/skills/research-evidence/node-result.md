@@ -5,7 +5,7 @@ read as a result. The factory posts your `comment` as written, so write it for
 the owner.
 
 A Research result has exactly two shapes. Replace the illustrative content and
-keep the shape. Write RESEARCH_BRIEF.md before you submit either one.
+keep the shape. Write RESEARCH_BRIEF.md and RESEARCH_QUESTIONS.md before you submit either one.
 
 # Question: post this and wait for the owner
 
@@ -29,16 +29,22 @@ you back with this result as context.
         "recommended_option": "a"
       }
     ],
-    "artifacts": [{"id": "brief", "kind": "brief", "path": "path/to/session/RESEARCH_BRIEF.md"}],
+    "artifacts": [
+      {"id": "brief", "kind": "brief", "path": "path/to/session/RESEARCH_BRIEF.md"},
+      {"id": "questions", "kind": "questions", "path": "path/to/session/RESEARCH_QUESTIONS.md"}
+    ],
     "payload": {"research": {"request": "What the owner asked, in your words."}}
   }
 }
 ```
 
+Post exactly one question per ask. Keep the others in RESEARCH_QUESTIONS.md.
+
 # Finished: post this report
 
 A completed result with no questions and no reason. The comment summarises the
-scope in plain words and points at the brief.
+scope in plain words and points at the brief. Declare the question list too when
+it holds any entry.
 
 ```json
 {
