@@ -107,7 +107,9 @@ func ExecuteNodeAction(ctx context.Context, opts Options, req GraphNodeRequest) 
 	if admissionErr != nil && !errors.Is(admissionErr, store.ErrNotFound) {
 		return out, admissionErr
 	}
-	if admissionErr == nil && ((admission.Family == "standalone" && workflow != agent.WorkflowBug) || (admission.Family == "mode" && workflow == agent.WorkflowBug)) {
+	// The Doctor runs beside any task's own workflow, a standalone Bug included,
+	// as its launch admission already allows; the task's route does not bind it.
+	if admissionErr == nil && workflow != agent.WorkflowDoctor && ((admission.Family == "standalone" && workflow != agent.WorkflowBug) || (admission.Family == "mode" && workflow == agent.WorkflowBug)) {
 		return out, errors.New("execute graph node: workflow differs from task admission")
 	}
 	if workflow == agent.WorkflowBug && admissionErr != nil {

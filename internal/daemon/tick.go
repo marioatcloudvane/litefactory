@@ -3187,11 +3187,13 @@ func (d *Daemon) completeTurn(ctx context.Context, t *task, trigger turn.Trigger
 		return d.leave(ctx, t, log, "the turn could not be reported", d.orphaned(ctx, log, posted, err))
 	}
 	if mode.Valid() && len(d.classifiers) > 0 && t.continuation == nil {
-		if err := d.db.MarkModeCleanupPending(ctx, t.session.ID, trigger.CommentID); err != nil {
+		// A standalone Bug or Doctor turn records no mode journal: nothing to retire.
+		if err := d.db.MarkModeCleanupPending(ctx, t.session.ID, trigger.CommentID); err != nil && !errors.Is(err, store.ErrNotFound) {
 			return err
-		}
-		if err := d.db.DeleteModeSelection(ctx, t.session.ID, trigger.CommentID); err != nil {
-			return err
+		} else if err == nil {
+			if err := d.db.DeleteModeSelection(ctx, t.session.ID, trigger.CommentID); err != nil {
+				return err
+			}
 		}
 	}
 	if t.continuation != nil && turnResult.Run.ID == 0 {
