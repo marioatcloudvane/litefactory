@@ -5,6 +5,7 @@ import (
 	"errors"
 	"hash/fnv"
 	"log/slog"
+	"strconv"
 
 	"github.com/cloudvane/litefactory/internal/github"
 	"github.com/cloudvane/litefactory/internal/naming"
@@ -178,4 +179,47 @@ func (d *Daemon) doctorStarted(ctx context.Context, taskRef, key string) (bool, 
 		return false, err
 	}
 	return d.db.WorkflowLaunched(ctx, session.ID, doctorStartTrigger(key))
+}
+
+// doctorCommentTrigger is the factory-private trigger of a /doctor comment
+// started ahead of an owner comment held in the task's queue.
+func doctorCommentTrigger(commentID int64) int64 {
+	return doctorStartTrigger("comment:" + strconv.FormatInt(commentID, 10))
+}
+
+// startDoctorAheadOfQueue starts the Doctor for the task owner's first /doctor
+// written after a comment that is held until the workflow asks its next
+// question (#1567). The held comment stays queued and the watermark does not
+// move: the Doctor runs under a factory-private trigger, as an owner action's
+// start does, and the /doctor comment is consumed without a second start once
+// the queue reaches it ([Daemon.doctorStartedAhead]).
+func (d *Daemon) startDoctorAheadOfQueue(ctx context.Context, t *task, later []github.Comment) error {
+	ownerID := d.ticketIdentities(ctx).OwnerUserID
+	for _, c := range later {
+		command := turn.ParseCommand(c.Body)
+		if command.Kind != turn.KindDoctor || c.Author.IsBot || c.Author.ID != ownerID {
+			continue
+		}
+		trigger := doctorCommentTrigger(c.ID)
+		launched, err := d.db.WorkflowLaunched(ctx, t.session.ID, trigger)
+		if err != nil || launched {
+			return err
+		}
+		log := t.log.With(slog.Int64("comment_id", c.ID), slog.Int64("doctor_trigger", trigger))
+		log.InfoContext(ctx, "starting the Doctor ahead of an owner comment held in the queue")
+		d.acknowledge(ctx, t, c.ID)
+		t.commentUnderWay = trigger
+		defer func() { t.commentUnderWay = 0 }()
+		return d.run(ctx, t, turn.Trigger{CommentID: trigger, Body: c.Body, Author: c.Author.Login, AuthorID: c.Author.ID, CreatedAt: c.CreatedAt}, command, log)
+	}
+	return nil
+}
+
+// doctorStartedAhead reports a /doctor comment whose Doctor already started
+// ahead of the queue, so reaching it in order must not start a second one.
+func (d *Daemon) doctorStartedAhead(ctx context.Context, t *task, c github.Comment) (bool, error) {
+	if turn.ParseCommand(c.Body).Kind != turn.KindDoctor {
+		return false, nil
+	}
+	return d.db.WorkflowLaunched(ctx, t.session.ID, doctorCommentTrigger(c.ID))
 }

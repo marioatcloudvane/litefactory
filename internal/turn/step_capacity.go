@@ -3,6 +3,7 @@ package turn
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/cloudvane/litefactory/internal/graphexec"
@@ -15,6 +16,44 @@ type StepCapacity interface {
 	Replace(context.Context, int) (bool, error)
 	Release()
 	Capacity() (used, total int)
+}
+
+// protectedStepCapacity lets the daemon reclassify a reservation at every
+// activity boundary, including when the next step has the same slot cost.
+type protectedStepCapacity interface {
+	ReplaceProtected(context.Context, int, bool) (bool, error)
+}
+
+// GraphDispatchUsesProtectedSlot classifies only the retained workflow. A
+// mutable team or the requested model tier cannot grant protected capacity.
+func GraphDispatchUsesProtectedSlot(ctx context.Context, db *store.DB, dispatch store.GraphDispatch) (bool, error) {
+	profile, err := retainedDispatchProfile(ctx, db, dispatch)
+	if err != nil {
+		return false, err
+	}
+	node, ok := profile.Node(dispatch.Node)
+	if !ok {
+		return false, fmt.Errorf("protected capacity node %q is missing", dispatch.Node)
+	}
+	cost, err := graphexec.SlotCost(profile, dispatch.Node)
+	if err != nil || cost != 1 {
+		return false, err
+	}
+	if profile.Mode == "plan" || node.Action == graphexec.JudgeAction {
+		return true, nil
+	}
+	if profile.Mode == "implement" && node.Action != "lf_agent" {
+		instance, err := db.GetGraphInstance(ctx, dispatch.InstanceID)
+		if err != nil {
+			return false, err
+		}
+		_, err = db.ImplementStoryByWorkerSession(ctx, instance.SessionID)
+		if errors.Is(err, store.ErrNotFound) {
+			return true, nil
+		}
+		return false, err
+	}
+	return false, nil
 }
 
 type stepCapacityKey struct{}
@@ -110,7 +149,16 @@ func admitGraphCapacity(ctx context.Context, opts Options, instance, launch int6
 	if err != nil {
 		return false, "", fmt.Errorf("read pinned node slot cost: %w", err)
 	}
-	admitted, err := capacity.Replace(ctx, cost)
+	var admitted bool
+	if protected, ok := capacity.(protectedStepCapacity); ok {
+		eligible, classifyErr := GraphDispatchUsesProtectedSlot(ctx, opts.DB, store.GraphDispatch{InstanceID: instance, LaunchID: launch, Node: node})
+		if classifyErr != nil {
+			return false, "", classifyErr
+		}
+		admitted, err = protected.ReplaceProtected(ctx, cost, eligible)
+	} else {
+		admitted, err = capacity.Replace(ctx, cost)
+	}
 	if err != nil {
 		return false, "", err
 	}

@@ -25,7 +25,7 @@ func (d *Daemon) prepareBrainstorm(judge *turn.JudgeService, sanitizer *redact.R
 	if err != nil {
 		return err
 	}
-	runner := &turn.BrainstormScanRunner{DB: d.db, Paths: judge.Paths, Executable: judge.Executable, Providers: judge.Providers, Git: judge.Git, Provider: agent.Kind(invocation.Provider), Model: invocation.Model, Thinking: invocation.Thinking, Deadline: 30 * time.Minute}
+	runner := &turn.BrainstormScanRunner{DB: d.db, Paths: judge.Paths, Logger: judge.Logger, Executable: judge.Executable, Providers: judge.Providers, Git: judge.Git, Provider: agent.Kind(invocation.Provider), Model: invocation.Model, Thinking: invocation.Thinking, Deadline: 30 * time.Minute}
 	if !runner.Ready() {
 		return errors.New("isolated brainstorm scan provider unavailable")
 	}

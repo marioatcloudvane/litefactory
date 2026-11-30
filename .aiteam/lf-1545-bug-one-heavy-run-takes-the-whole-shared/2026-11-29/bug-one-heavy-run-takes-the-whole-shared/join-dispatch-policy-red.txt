@@ -1,0 +1,6 @@
+--- FAIL: TestWorkerDispatchAC1LaunchPaths (1.01s)
+    --- FAIL: TestWorkerDispatchAC1LaunchPaths/ordinary (0.34s)
+        worker_dispatch_test.go:130: full pool deferrals=0 want at least 1
+FAIL
+FAIL	github.com/cloudvane/litefactory/internal/daemon	10.872s
+FAIL

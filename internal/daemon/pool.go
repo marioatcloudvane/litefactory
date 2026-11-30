@@ -96,16 +96,60 @@ type stepReservation struct {
 	pool     *pool
 	fallback *pool
 	cost     int
+	// shared and protected are fixed across handoffs; pool is the current
+	// reservation owner. Worker joins remain on their original pool.
+	shared         *pool
+	protected      *pool
+	allowProtected bool
+	join           *pool
 }
 
 func (r *stepReservation) Replace(ctx context.Context, cost int) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	return r.replace(ctx, cost)
+}
+
+func (r *stepReservation) ReplaceProtected(ctx context.Context, cost int, eligible bool) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.allowProtected = eligible
+	return r.replace(ctx, cost)
+}
+
+func (r *stepReservation) replace(ctx context.Context, cost int) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
 	if cost < 0 {
 		return false, errors.New("negative execution slot cost")
+	}
+	if r.shared != nil {
+		eligible := r.allowProtected && cost == 1 && r.protected != nil
+		if r.cost == cost && (r.pool == r.shared || eligible) {
+			return true, nil
+		}
+		// Release the completed activity before acquiring its successor. A
+		// protected input observation must not carry its grant into a heavy
+		// or otherwise ineligible activity, even when both cost one slot.
+		var admitted bool
+		if r.pool == r.shared {
+			admitted = r.shared.replace(r.cost, cost)
+		} else {
+			r.pool.release(r.cost)
+			admitted = r.shared.acquire(cost)
+		}
+		r.cost = 0
+		r.pool = r.shared
+		if admitted {
+			r.cost = cost
+			return true, nil
+		}
+		if eligible && r.protected.acquire(cost) {
+			r.pool, r.cost = r.protected, cost
+			return true, nil
+		}
+		return false, nil
 	}
 	if r.cost == cost {
 		return true, nil
@@ -131,6 +175,14 @@ func (r *stepReservation) Release() {
 func (r *stepReservation) Capacity() (int, int) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.shared != nil {
+		used, total := r.shared.capacity()
+		if r.allowProtected && r.protected != nil {
+			reservedUsed, reservedTotal := r.protected.capacity()
+			return used + reservedUsed, total + reservedTotal
+		}
+		return used, total
+	}
 	if r.cost == 0 && r.fallback != nil {
 		return r.fallback.capacity()
 	}
@@ -216,14 +268,51 @@ func (d *Daemon) Quiesce(ctx context.Context) error {
 // same pool, so its Add never takes the join's counter off zero and cannot race
 // [pool.wait].
 type runSlots struct {
-	mu   sync.Mutex
-	pool *pool
+	mu        sync.Mutex
+	pool      *pool
+	protected *pool
 }
 
 func (s *runSlots) bind(p *pool) {
 	s.mu.Lock()
 	s.pool = p
 	s.mu.Unlock()
+}
+
+// bindProtected is called during setup, before any nested work starts.
+func (s *runSlots) bindProtected(p *pool) {
+	s.mu.Lock()
+	s.protected = p
+	s.mu.Unlock()
+}
+
+// TryAcquireReview lends the same single protected slot to independent
+// reviewers. Weighted child workflows continue to use shared capacity only.
+func (s *runSlots) TryAcquireReview(ctx context.Context) (func(), bool, error) {
+	release, ok, err := s.TryAcquireWeighted(ctx, 1)
+	if ok || err != nil {
+		return release, ok, err
+	}
+	s.mu.Lock()
+	p := s.protected
+	s.mu.Unlock()
+	if p == nil || !p.acquire(1) {
+		return nil, false, nil
+	}
+	p.wg.Add(1)
+	return sync.OnceFunc(func() { p.release(1); p.wg.Done() }), true, nil
+}
+
+func (s *runSlots) ReviewCapacity() (int, int) {
+	used, total := s.Capacity()
+	s.mu.Lock()
+	p := s.protected
+	s.mu.Unlock()
+	if p != nil {
+		reservedUsed, reservedTotal := p.capacity()
+		used, total = used+reservedUsed, total+reservedTotal
+	}
+	return used, total
 }
 
 // TryAcquire takes a slot without waiting; ok is false when none is free.

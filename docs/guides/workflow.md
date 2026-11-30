@@ -82,9 +82,24 @@ configuration or admit a new workflow; waiting never reduces the declared cost.
 
 The scheduler keeps its existing priorities and bounded chaining and continues
 inspecting other eligible work when one cost does not fit. There is no waiting
-queue or starvation guarantee: cheaper work can postpone expensive work. Doctor
-diagnostics and classified Implement bookkeeping retain separately bounded
-reserved lanes; agents and nested work use shared capacity. These limits cover
+queue or per-repository share: cheaper work can postpone expensive work.
+
+One protected slot alongside the shared pool lets input observation, unit-cost
+Plan stages, judges and independent Validate reviewers progress while heavy
+work fills the shared pool. This is the same lane used by Implement coordinator
+bookkeeping, not a separate slot for each kind of work. Five configured shared
+slots plus this lane allow at most six slots of workflow execution. Plan
+dispatches are selected separately so older blocked Implement or Validate
+dispatches cannot fill their selection window.
+
+Eligibility and cost come from the retained workflow at every activity boundary.
+An input reservation cannot carry protected capacity into a heavy or otherwise
+ineligible step, even when the next step also costs one slot. Heavy steps keep
+their full declared cost and use only the shared pool; weighted child workflows
+do not borrow the reviewer's protected slot. Eligible work still waits when
+both pools are occupied, and the protected lane does not provide per-repository
+fairness or preempt a running small step. Doctor diagnostics retain their
+existing execution boundary. These limits cover
 factory-managed local execution in one daemon, not distributed quotas, provider
 rate limits or parallel subprocesses inside an admitted activity. Restart still
 requires existing interrupted-work reconciliation before readmission.

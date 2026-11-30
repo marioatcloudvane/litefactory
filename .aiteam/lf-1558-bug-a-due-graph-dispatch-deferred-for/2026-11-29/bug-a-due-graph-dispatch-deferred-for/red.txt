@@ -1,0 +1,9 @@
+--- FAIL: TestGraphDispatchSkipIsNeverSilent (0.14s)
+    --- FAIL: TestGraphDispatchSkipIsNeverSilent/connection_hold (0.09s)
+        graph_dispatch_linear_test.go:129: the connection hold skip of dispatch 1 left no INFO line:
+    --- FAIL: TestGraphDispatchSkipIsNeverSilent/session_busy (0.06s)
+        graph_dispatch_linear_test.go:129: the session busy skip of dispatch 1 left no INFO line:
+            {"time":"2026-11-29T10:21:23.4143+01:00","level":"DEBUG","msg":"graph step waits for this task's in-flight turn","repo":"acme/linear-code","task":"linear:team-uuid/project-uuid#4503599627370498","session_id":1,"graph_dispatch_id":1,"graph_node":"shape"}
+FAIL
+FAIL	github.com/cloudvane/litefactory/internal/daemon	0.749s
+FAIL

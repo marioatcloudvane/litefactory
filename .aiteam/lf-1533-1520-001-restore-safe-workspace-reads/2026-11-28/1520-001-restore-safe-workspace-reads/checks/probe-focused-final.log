@@ -1,0 +1,17 @@
+=== RUN   TestAdvisoryRealCodexEvidenceBoundary
+    advisory_real_codex_test.go:49: UNVERIFIED: set LF_TEST_REAL_CODEX=1 to run authenticated native sandbox probes
+--- SKIP: TestAdvisoryRealCodexEvidenceBoundary (0.00s)
+=== RUN   TestAdvisoryNativeProbeRetainsIndependentFailures
+=== RUN   TestAdvisoryNativeProbeRetainsIndependentFailures/repo
+=== RUN   TestAdvisoryNativeProbeRetainsIndependentFailures/context
+=== RUN   TestAdvisoryNativeProbeRetainsIndependentFailures/provider
+--- PASS: TestAdvisoryNativeProbeRetainsIndependentFailures (0.00s)
+    --- PASS: TestAdvisoryNativeProbeRetainsIndependentFailures/repo (0.00s)
+    --- PASS: TestAdvisoryNativeProbeRetainsIndependentFailures/context (0.00s)
+    --- PASS: TestAdvisoryNativeProbeRetainsIndependentFailures/provider (0.00s)
+=== RUN   TestAdvisoryNativeProbePrivateHomeKeepsWorkspaceSafe
+--- PASS: TestAdvisoryNativeProbePrivateHomeKeepsWorkspaceSafe (0.11s)
+=== RUN   TestAdvisoryRecoveryPreservesPartialCreationAge
+--- PASS: TestAdvisoryRecoveryPreservesPartialCreationAge (0.09s)
+PASS
+ok  	github.com/cloudvane/litefactory/internal/turn	0.819s

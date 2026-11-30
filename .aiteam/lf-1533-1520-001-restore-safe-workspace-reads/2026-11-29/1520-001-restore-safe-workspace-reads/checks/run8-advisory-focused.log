@@ -1,0 +1,124 @@
+=== RUN   TestAdvisoryEvidenceMainPath
+=== RUN   TestAdvisoryEvidenceMainPath/native_launches
+=== RUN   TestAdvisoryEvidenceMainPath/native_launches/judge
+=== RUN   TestAdvisoryEvidenceMainPath/native_launches/task
+=== RUN   TestAdvisoryEvidenceMainPath/native_launches/brainstorm
+=== RUN   TestAdvisoryEvidenceMainPath/judge_retained_result
+=== RUN   TestAdvisoryEvidenceMainPath/judge_retained_result/explicit
+=== RUN   TestAdvisoryEvidenceMainPath/judge_retained_result/task_default
+=== RUN   TestAdvisoryEvidenceMainPath/judge_retained_result/opposite_Claude_source
+=== RUN   TestAdvisoryEvidenceMainPath/judge_retained_result/one_availability_fallback
+=== RUN   TestAdvisoryEvidenceMainPath/judge_retained_result/unsupported_client_refuses_without_fallback
+=== RUN   TestAdvisoryEvidenceMainPath/task_retained_result
+=== RUN   TestAdvisoryEvidenceMainPath/brainstorm_retained_result
+--- PASS: TestAdvisoryEvidenceMainPath (5.76s)
+    --- PASS: TestAdvisoryEvidenceMainPath/native_launches (2.20s)
+        --- PASS: TestAdvisoryEvidenceMainPath/native_launches/judge (0.80s)
+        --- PASS: TestAdvisoryEvidenceMainPath/native_launches/task (0.63s)
+        --- PASS: TestAdvisoryEvidenceMainPath/native_launches/brainstorm (0.56s)
+    --- PASS: TestAdvisoryEvidenceMainPath/judge_retained_result (3.06s)
+        --- PASS: TestAdvisoryEvidenceMainPath/judge_retained_result/explicit (0.60s)
+        --- PASS: TestAdvisoryEvidenceMainPath/judge_retained_result/task_default (0.60s)
+        --- PASS: TestAdvisoryEvidenceMainPath/judge_retained_result/opposite_Claude_source (0.60s)
+        --- PASS: TestAdvisoryEvidenceMainPath/judge_retained_result/one_availability_fallback (0.57s)
+        --- PASS: TestAdvisoryEvidenceMainPath/judge_retained_result/unsupported_client_refuses_without_fallback (0.69s)
+    --- PASS: TestAdvisoryEvidenceMainPath/task_retained_result (0.23s)
+    --- PASS: TestAdvisoryEvidenceMainPath/brainstorm_retained_result (0.27s)
+=== RUN   TestAdvisoryNativeFixtureProcess
+--- PASS: TestAdvisoryNativeFixtureProcess (0.00s)
+=== RUN   TestAdvisoryEvidenceMainPathWithUnreadablePrivateRoot
+    advisory_environment_test.go:55: controlled filesystem-denial reproduction: private HOME/.litefactory alias cannot be canonicalized; no native sandbox was launched
+=== RUN   TestAdvisoryEvidenceMainPathWithUnreadablePrivateRoot/native_launches
+=== RUN   TestAdvisoryEvidenceMainPathWithUnreadablePrivateRoot/native_launches/judge
+=== RUN   TestAdvisoryEvidenceMainPathWithUnreadablePrivateRoot/native_launches/task
+=== RUN   TestAdvisoryEvidenceMainPathWithUnreadablePrivateRoot/native_launches/brainstorm
+=== RUN   TestAdvisoryEvidenceMainPathWithUnreadablePrivateRoot/judge_retained_result
+=== RUN   TestAdvisoryEvidenceMainPathWithUnreadablePrivateRoot/judge_retained_result/explicit
+=== RUN   TestAdvisoryEvidenceMainPathWithUnreadablePrivateRoot/judge_retained_result/task_default
+=== RUN   TestAdvisoryEvidenceMainPathWithUnreadablePrivateRoot/judge_retained_result/opposite_Claude_source
+=== RUN   TestAdvisoryEvidenceMainPathWithUnreadablePrivateRoot/judge_retained_result/one_availability_fallback
+=== RUN   TestAdvisoryEvidenceMainPathWithUnreadablePrivateRoot/judge_retained_result/unsupported_client_refuses_without_fallback
+=== RUN   TestAdvisoryEvidenceMainPathWithUnreadablePrivateRoot/task_retained_result
+=== RUN   TestAdvisoryEvidenceMainPathWithUnreadablePrivateRoot/brainstorm_retained_result
+--- PASS: TestAdvisoryEvidenceMainPathWithUnreadablePrivateRoot (4.94s)
+    --- PASS: TestAdvisoryEvidenceMainPathWithUnreadablePrivateRoot/native_launches (1.64s)
+        --- PASS: TestAdvisoryEvidenceMainPathWithUnreadablePrivateRoot/native_launches/judge (0.54s)
+        --- PASS: TestAdvisoryEvidenceMainPathWithUnreadablePrivateRoot/native_launches/task (0.47s)
+        --- PASS: TestAdvisoryEvidenceMainPathWithUnreadablePrivateRoot/native_launches/brainstorm (0.54s)
+    --- PASS: TestAdvisoryEvidenceMainPathWithUnreadablePrivateRoot/judge_retained_result (2.87s)
+        --- PASS: TestAdvisoryEvidenceMainPathWithUnreadablePrivateRoot/judge_retained_result/explicit (0.55s)
+        --- PASS: TestAdvisoryEvidenceMainPathWithUnreadablePrivateRoot/judge_retained_result/task_default (0.55s)
+        --- PASS: TestAdvisoryEvidenceMainPathWithUnreadablePrivateRoot/judge_retained_result/opposite_Claude_source (0.57s)
+        --- PASS: TestAdvisoryEvidenceMainPathWithUnreadablePrivateRoot/judge_retained_result/one_availability_fallback (0.63s)
+        --- PASS: TestAdvisoryEvidenceMainPathWithUnreadablePrivateRoot/judge_retained_result/unsupported_client_refuses_without_fallback (0.57s)
+    --- PASS: TestAdvisoryEvidenceMainPathWithUnreadablePrivateRoot/task_retained_result (0.21s)
+    --- PASS: TestAdvisoryEvidenceMainPathWithUnreadablePrivateRoot/brainstorm_retained_result (0.22s)
+=== RUN   TestAdvisoryRecoveryRejectsFIFOWithoutBlockingOpeners
+=== RUN   TestAdvisoryRecoveryRejectsFIFOWithoutBlockingOpeners/discovery
+=== RUN   TestAdvisoryRecoveryRejectsFIFOWithoutBlockingOpeners/judge
+=== RUN   TestAdvisoryRecoveryRejectsFIFOWithoutBlockingOpeners/task-advisory
+=== RUN   TestAdvisoryRecoveryRejectsFIFOWithoutBlockingOpeners/brainstorm-scan
+--- PASS: TestAdvisoryRecoveryRejectsFIFOWithoutBlockingOpeners (0.16s)
+    --- PASS: TestAdvisoryRecoveryRejectsFIFOWithoutBlockingOpeners/discovery (0.00s)
+    --- PASS: TestAdvisoryRecoveryRejectsFIFOWithoutBlockingOpeners/judge (0.02s)
+    --- PASS: TestAdvisoryRecoveryRejectsFIFOWithoutBlockingOpeners/task-advisory (0.01s)
+    --- PASS: TestAdvisoryRecoveryRejectsFIFOWithoutBlockingOpeners/brainstorm-scan (0.09s)
+=== RUN   TestAdvisoryRenderedPolicySeparatesEvidenceFromDeniedRoots
+=== RUN   TestAdvisoryRenderedPolicySeparatesEvidenceFromDeniedRoots/judge
+=== RUN   TestAdvisoryRenderedPolicySeparatesEvidenceFromDeniedRoots/task-advisory
+=== RUN   TestAdvisoryRenderedPolicySeparatesEvidenceFromDeniedRoots/brainstorm-scan
+--- PASS: TestAdvisoryRenderedPolicySeparatesEvidenceFromDeniedRoots (2.12s)
+    --- PASS: TestAdvisoryRenderedPolicySeparatesEvidenceFromDeniedRoots/judge (0.68s)
+    --- PASS: TestAdvisoryRenderedPolicySeparatesEvidenceFromDeniedRoots/task-advisory (0.82s)
+    --- PASS: TestAdvisoryRenderedPolicySeparatesEvidenceFromDeniedRoots/brainstorm-scan (0.56s)
+=== RUN   TestAdvisoryPolicyFixtureProcess
+--- PASS: TestAdvisoryPolicyFixtureProcess (0.00s)
+=== RUN   TestAdvisoryRealCodexEvidenceBoundary
+    advisory_real_codex_test.go:49: UNVERIFIED: set LF_TEST_REAL_CODEX=1 to run authenticated native sandbox probes
+--- SKIP: TestAdvisoryRealCodexEvidenceBoundary (0.00s)
+=== RUN   TestAdvisoryNativeProbeRetainsIndependentFailures
+=== RUN   TestAdvisoryNativeProbeRetainsIndependentFailures/repo
+=== RUN   TestAdvisoryNativeProbeRetainsIndependentFailures/context
+=== RUN   TestAdvisoryNativeProbeRetainsIndependentFailures/provider
+--- PASS: TestAdvisoryNativeProbeRetainsIndependentFailures (0.00s)
+    --- PASS: TestAdvisoryNativeProbeRetainsIndependentFailures/repo (0.00s)
+    --- PASS: TestAdvisoryNativeProbeRetainsIndependentFailures/context (0.00s)
+    --- PASS: TestAdvisoryNativeProbeRetainsIndependentFailures/provider (0.00s)
+=== RUN   TestAdvisoryNativeProbePrivateHomeKeepsWorkspaceSafe
+--- PASS: TestAdvisoryNativeProbePrivateHomeKeepsWorkspaceSafe (0.01s)
+=== RUN   TestAdvisoryAcceptedResultSurvivesCleanupFailureAndRetry
+--- PASS: TestAdvisoryAcceptedResultSurvivesCleanupFailureAndRetry (0.27s)
+=== RUN   TestAdvisoryWorkspaceLifetime
+=== RUN   TestAdvisoryWorkspaceLifetime/judge
+=== RUN   TestAdvisoryWorkspaceLifetime/task-advisory
+=== RUN   TestAdvisoryWorkspaceLifetime/brainstorm-scan
+--- PASS: TestAdvisoryWorkspaceLifetime (0.04s)
+    --- PASS: TestAdvisoryWorkspaceLifetime/judge (0.01s)
+    --- PASS: TestAdvisoryWorkspaceLifetime/task-advisory (0.02s)
+    --- PASS: TestAdvisoryWorkspaceLifetime/brainstorm-scan (0.01s)
+=== RUN   TestAdvisoryRecoveryPreservesActiveAndUnexpired
+--- PASS: TestAdvisoryRecoveryPreservesActiveAndUnexpired (0.06s)
+=== RUN   TestAdvisoryRecoveryPartialCreationAndUnknownEntries
+--- PASS: TestAdvisoryRecoveryPartialCreationAndUnknownEntries (0.02s)
+=== RUN   TestAdvisoryRecoveryPagesPastUnrelatedEntries
+--- PASS: TestAdvisoryRecoveryPagesPastUnrelatedEntries (0.05s)
+=== RUN   TestAdvisoryRecoveryExactGitRegistration
+--- PASS: TestAdvisoryRecoveryExactGitRegistration (0.18s)
+=== RUN   TestAdvisoryDiscoveryLockCancellation
+--- PASS: TestAdvisoryDiscoveryLockCancellation (0.04s)
+=== RUN   TestAdvisoryCanonicalPathRefusesDanglingAncestors
+--- PASS: TestAdvisoryCanonicalPathRefusesDanglingAncestors (0.00s)
+=== RUN   TestAdvisoryWorkspaceRejectsUnsafeLayout
+--- PASS: TestAdvisoryWorkspaceRejectsUnsafeLayout (0.00s)
+=== RUN   TestAdvisoryConcurrentOpen
+--- PASS: TestAdvisoryConcurrentOpen (0.04s)
+=== RUN   TestAdvisoryCleanupDoesNotFollowContextSymlinks
+=== RUN   TestAdvisoryCleanupDoesNotFollowContextSymlinks/false
+=== RUN   TestAdvisoryCleanupDoesNotFollowContextSymlinks/true
+--- PASS: TestAdvisoryCleanupDoesNotFollowContextSymlinks (0.03s)
+    --- PASS: TestAdvisoryCleanupDoesNotFollowContextSymlinks/false (0.01s)
+    --- PASS: TestAdvisoryCleanupDoesNotFollowContextSymlinks/true (0.01s)
+=== RUN   TestAdvisoryRecoveryPreservesPartialCreationAge
+--- PASS: TestAdvisoryRecoveryPreservesPartialCreationAge (0.01s)
+PASS
+ok  	github.com/cloudvane/litefactory/internal/turn	14.588s
