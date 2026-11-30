@@ -50,6 +50,17 @@ Work the story's decisions through the ladder: reuse what exists, then extend it
  - If the owner replies `proceed`, take every recommendation as settled and return `done`. Return `done` also when no remaining row would change another.
  - Do not post interim drafts. Only the final `done` carries the draft; the assumptions you kept go into its typed assumptions.
 
+# Reuse decisions, impact and collisions
+
+For every central element the story touches, record the decision in the Solution Design table, one row per element. Put the decision (reuse, extend, modify or new) and the affected callers and compatibility in Contract. Put the reason and the owning story in Rationale. Keep the table small: central elements only, not every function.
+
+ - Reuse: find what already exists (functions, classes, modules, services, components) and require the builders to use it. Do not let a story duplicate it.
+ - Extend: when reuse does not fit, extend through an extension point that already exists: a parameter, composition or a wrapper, a hook, a registry or a strategy. Use inheritance only where the codebase already uses that pattern.
+ - Modify: when reuse and extend do not fit, change the existing element, but only if it keeps its contract. If the contract would change, plan a new element and the consolidation instead of growing flags such as `legacy` or `mode`. Exactly one story owns a change to a shared element, and it merges before the stories that depend on it.
+ - New: only with a one-line reason why reuse, extend and modify do not fit.
+ - Impact: for every extend, modify and every new element in a shared path, check what the change may break and record it next to the decision: callers and importers (tests, background jobs, CLI, scripts), dependent stories and other open work on the same files, data and schema dependents (migrations, seeds, named test states), public interfaces (routes, response shapes, error codes, events, config keys), and which existing tests cover those callers. List the callers without tests, so Plan and Validate can see them. Say how compatibility is kept, which story owns it and what must be verified. Use your read and search tools; no special tool is needed.
+ - Collisions: compare your rows with the stories of the set that are already drafted. If two stories modify or create the same thing, or one extends what another modifies, treat it as a finding: record the shared element and propose a dependency or a merge, as you do for shared places.
+
 # When You Are Done
 
 You are done when a builder could take the story and your architecture and start without asking you how it fits:
