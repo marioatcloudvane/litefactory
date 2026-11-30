@@ -20,7 +20,6 @@ import (
 	"github.com/cloudvane/litefactory/internal/store"
 	"github.com/cloudvane/litefactory/internal/submission"
 	"github.com/cloudvane/litefactory/internal/taskdiscussion"
-	"github.com/cloudvane/litefactory/internal/testutil"
 )
 
 type controlledTaskAdvisoryProvider struct {
@@ -123,15 +122,7 @@ func TestTaskAdvisoryRunnerBoundBrokerAndLostReplyRecovery(t *testing.T) {
 	if err = db.ConsentConnectorBrowser(t.Context(), browser.ID, "nonce", 42, now, grant, code, true); err != nil {
 		t.Fatal(err)
 	}
-	root, err := os.MkdirTemp(testutil.ShortTempRoot(), "lf-tadv-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(root) })
-	root, err = filepath.EvalSymlinks(root)
-	if err != nil {
-		t.Fatal(err)
-	}
+	root := advisoryTestHome(t)
 	provider := &controlledTaskAdvisoryProvider{}
 	binary, err := git.Resolve(t.Context())
 	if err != nil {

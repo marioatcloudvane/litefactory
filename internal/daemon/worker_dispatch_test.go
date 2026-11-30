@@ -40,7 +40,8 @@ func dispatchRecords(t *testing.T, logs *syncBuffer, message string) []map[strin
 }
 
 // AC-1: each real launch path identifies its handoff before executor entry;
-// the second tick while the executor is held cannot emit another handoff.
+// the second tick while the executor is held cannot emit another handoff for
+// that task. An unrelated observation may use the protected lane.
 func TestWorkerDispatchAC1LaunchPaths(t *testing.T) {
 	for _, path := range []string{"ordinary", "scheduled", "continuation"} {
 		t.Run(path, func(t *testing.T) {
@@ -126,11 +127,19 @@ func TestWorkerDispatchAC1LaunchPaths(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if path == "ordinary" && next.Deferred < 1 {
-				t.Fatalf("full pool deferrals=%d want at least 1", next.Deferred)
+			wantHandoffs := 1
+			if path == "ordinary" {
+				wantHandoffs = 2
+				if next.Dispatched != 1 {
+					t.Fatalf("protected observation dispatched=%d want 1", next.Dispatched)
+				}
 			}
-			if got := dispatchRecords(t, logs, "worker dispatched"); len(got) != 1 {
+			got := dispatchRecords(t, logs, "worker dispatched")
+			if len(got) != wantHandoffs {
 				t.Fatalf("busy admission emitted handoff: %v", got)
+			}
+			if path == "ordinary" && got[1]["task"] != "github:"+testOwnerName+"/"+testRepoName+"#200" {
+				t.Fatalf("protected observation duplicated the busy task: %v", got[1])
 			}
 		})
 	}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/cloudvane/litefactory/internal/agentresult"
@@ -103,6 +104,45 @@ func (h DeliveryActivity) checkout(ctx context.Context, binding GraphDeliveryBin
 	return fn(clone, tree.Worktree)
 }
 
+// followRemoteTaskBranch brings commits added on the fetched remote task branch
+// (an owner's merged pull request, say) into the retained checkout by
+// fast-forward, so preparation never pushes a stale head over them. A remote
+// branch that has diverged is refused with its commit named; nothing changes.
+func followRemoteTaskBranch(ctx context.Context, tree *git.Worktree, remote, branch string, author git.Author) error {
+	remoteHead, err := tree.RevParse(ctx, "refs/remotes/"+remote+"/"+branch, git.RevParseOptions{})
+	if errors.Is(err, git.ErrRevisionNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	head, err := tree.RevParse(ctx, "HEAD", git.RevParseOptions{})
+	if err != nil {
+		return err
+	}
+	if head == remoteHead {
+		return nil
+	}
+	if contained, err := tree.IsAncestor(ctx, remoteHead, head); err != nil || contained {
+		return err
+	}
+	behind, err := tree.IsAncestor(ctx, head, remoteHead)
+	if err != nil {
+		return err
+	}
+	if !behind {
+		return fmt.Errorf("the remote branch %s/%s is at %s, which has diverged from the factory's %s and cannot be fast-forwarded; bring the two together on the branch, then reply to retry", remote, branch, remoteHead, head)
+	}
+	result, err := tree.MergeBase(ctx, remoteHead, git.MergeOptions{FastForwardOnly: true, Author: author})
+	if err != nil {
+		return fmt.Errorf("fast-forwarding %s to the remote commit %s: %w", branch, remoteHead, err)
+	}
+	if result.Head != remoteHead {
+		return fmt.Errorf("fast-forwarding %s reached %s, expected the remote commit %s", branch, result.Head, remoteHead)
+	}
+	return nil
+}
+
 // Execute prepares without merging, or ships only the exact displayed candidate.
 func (h DeliveryActivity) Execute(ctx context.Context, opts Options, req ActivityRequest) (ActivityResult, error) {
 	if h.validate != nil {
@@ -130,10 +170,22 @@ func (h DeliveryActivity) Execute(ctx context.Context, opts Options, req Activit
 	if !ok || node.Action != graphexec.DeliverAction {
 		return ActivityResult{}, errors.New("delivery node differs from pinned graph")
 	}
-	finish := func(outcome, reason string) (ActivityResult, error) {
+	finish := func(outcome, reason string, conflicts ...string) (ActivityResult, error) {
 		out := ActivityResult{Outcome: outcome, Diagnostic: reason}
 		if outcome == "revalidate" {
-			raw, e := json.Marshal(map[string]string{"record": "delivery_revalidation", "reason": reason})
+			record := deliveryRevalidation{Record: "delivery_revalidation", Reason: reason, Conflicts: conflicts}
+			if len(conflicts) > 0 {
+				// The owner's reply that resumed this stopped step is the
+				// agent's guidance for resolving the conflict (#1560).
+				wait, e := opts.DB.GetGraphOwnerWait(ctx, req.InstanceID)
+				if e != nil && !errors.Is(e, store.ErrNotFound) {
+					return out, e
+				}
+				if e == nil && wait.State == "allocated" && wait.ContinuationAttemptID == req.NodeAttemptID {
+					record.OwnerGuidance = wait.ReplyBody
+				}
+			}
+			raw, e := json.Marshal(record)
 			if e != nil {
 				return out, e
 			}
@@ -191,6 +243,23 @@ func (h DeliveryActivity) Execute(ctx context.Context, opts Options, req Activit
 	expectedPR := 0
 	switch operation {
 	case "push":
+		if w.prep != nil && !w.saved && w.keepsStoryMerge(ctx) {
+			// Never commit a handed-over base merge that still has unmerged
+			// files: saving stages them, conflict markers and all.
+			changes, e := w.prep.worktree.Status(ctx)
+			if e != nil {
+				return finish("blocked", e.Error())
+			}
+			var unmerged []string
+			for _, change := range changes {
+				if change.Kind == git.ChangeUnmerged {
+					unmerged = append(unmerged, change.Path)
+				}
+			}
+			if len(unmerged) > 0 {
+				return finish("revalidate", "The base merge in the checkout still has unresolved files: "+strings.Join(unmerged, ", ")+". Resolve them and rerun the checks.", unmerged...)
+			}
+		}
 		if w.prep != nil && !w.saved {
 			if _, err = w.saveNow(ctx); err != nil {
 				return finish("blocked", err.Error())
@@ -206,6 +275,13 @@ func (h DeliveryActivity) Execute(ctx context.Context, opts Options, req Activit
 			}
 			if len(dirty) > 0 {
 				return errors.New("candidate has unsaved changes")
+			}
+			author, e := resolveAuthor(ctx, opts, clone)
+			if e != nil {
+				return e
+			}
+			if e = followRemoteTaskBranch(ctx, tree, opts.remote(), binding.Branch, author); e != nil {
+				return e
 			}
 			head, e = tree.RevParse(ctx, "HEAD", git.RevParseOptions{})
 			if e != nil {
@@ -336,9 +412,57 @@ func (h DeliveryActivity) Execute(ctx context.Context, opts Options, req Activit
 	}}
 	out, e := handler.Execute(ctx, opts, req)
 	if e == nil && out.Outcome == "revalidate" {
-		return finish("revalidate", out.Diagnostic)
+		var progress graphDeliveryProgress
+		if len(out.Output) > 0 {
+			if e = json.Unmarshal(out.Output, &progress); e != nil {
+				return ActivityResult{}, e
+			}
+		}
+		return finish("revalidate", out.Diagnostic, progress.Conflicts...)
 	}
 	return out, e
+}
+
+// deliveryRevalidation is the recorded reason a delivery step returned work to
+// its agent. Conflicts are set when a base merge conflicted; the agent's next
+// run then starts that merge in its checkout and resolves it.
+type deliveryRevalidation struct {
+	Record        string   `json:"record"`
+	Reason        string   `json:"reason"`
+	Conflicts     []string `json:"conflicts,omitempty"`
+	OwnerGuidance string   `json:"owner_guidance,omitempty"`
+}
+
+// deliveryConflictHandoff reports that agentNode's latest delivery preparation
+// handed it a base merge conflict that no later preparation has cleared. Only
+// such a run may have the factory start the conflicted merge in its checkout.
+func deliveryConflictHandoff(ctx context.Context, db *store.DB, p *graphexec.Profile, instanceID int64, agentNode string) (bool, error) {
+	attempts, err := db.ListGraphNodeAttempts(ctx, instanceID)
+	if err != nil {
+		return false, err
+	}
+	for _, attempt := range slices.Backward(attempts) {
+		node, ok := p.Node(attempt.Node)
+		if !ok || node.Action != graphexec.DeliverAction || node.Attrs["lf_operation"] != "push" || node.Attrs["lf_source"] != agentNode || attempt.FinishedAt.IsZero() {
+			continue
+		}
+		if attempt.Outcome != "revalidate" {
+			return false, nil
+		}
+		raw, err := db.LatestGraphRecord(ctx, instanceID, "delivery_revalidation")
+		if errors.Is(err, store.ErrNotFound) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		var record deliveryRevalidation
+		if err = json.Unmarshal(raw, &record); err != nil {
+			return false, err
+		}
+		return len(record.Conflicts) > 0, nil
+	}
+	return false, nil
 }
 
 // deliveryRevalidationContext carries recorded state, not agent instructions.

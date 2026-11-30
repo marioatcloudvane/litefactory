@@ -113,7 +113,7 @@ func TestEnsureHomeIsIdempotent(t *testing.T) {
 func TestScratchPathsAreCleanHomeSiblings(t *testing.T) {
 	for _, home := range []string{"/Users/operator/.litefactory", "/tmp/custom/state/", "/tmp/custom/other/../state"} {
 		paths := NewPaths(home)
-		for suffix, got := range map[string]string{"-suite": paths.ValidateScratchDir(), "-implement": paths.ImplementScratchDir()} {
+		for suffix, got := range map[string]string{"-suite": paths.ValidateScratchDir(), "-implement": paths.ImplementScratchDir(), "-advisory": paths.AdvisoryWorkspacesDir()} {
 			if want := filepath.Clean(home) + suffix; got != want {
 				t.Errorf("scratch = %q, want %q", got, want)
 			}

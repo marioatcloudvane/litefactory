@@ -583,7 +583,8 @@ func TestOwnerWaitCapacityDeferralFlagsOnlyNewInput(t *testing.T) {
 	w := newOwnerWaitFleet(t, 2, true, true)
 	w.heartbeat(t)
 	held := []*stepReservation{}
-	for range 4 {
+	// Fill four shared slots and the protected observation slot.
+	for range 5 {
 		r, reason := w.d.reserveInput()
 		if r == nil {
 			t.Fatalf("prefill: %s", reason)
@@ -661,7 +662,8 @@ func TestOwnerWaitFleetDeferredThenObservedOnce(t *testing.T) {
 	// deferred for capacity. Tick 2: the discovery budget is spent, so every
 	// one is deferred by the budget. Both keep the backlog flag.
 	held := []*stepReservation{}
-	for range 4 {
+	// Fill four shared slots and the protected observation slot.
+	for range 5 {
 		r, reason := w.d.reserveInput()
 		if r == nil {
 			t.Fatalf("prefill: %s", reason)

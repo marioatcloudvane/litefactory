@@ -1,0 +1,7 @@
+golangci-lint v2.13.1 (installed)
+scripts/test-summary/main.go:120:13: G204: Subprocess launched with a potential tainted input or cmd arguments (gosec)
+	command := exec.CommandContext(ctx, args[0], args[1:]...)
+	           ^
+1 issues:
+* gosec: 1
+make: *** [lint] Error 1

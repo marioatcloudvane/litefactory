@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -18,7 +16,6 @@ import (
 	"github.com/cloudvane/litefactory/internal/redact"
 	"github.com/cloudvane/litefactory/internal/store"
 	"github.com/cloudvane/litefactory/internal/submission"
-	"github.com/cloudvane/litefactory/internal/testutil"
 )
 
 type recoveryJudgeRunner struct {
@@ -81,15 +78,7 @@ func judgeRecoveryFixture(t *testing.T) (*JudgeService, JudgeRequest, store.Resu
 	if err != nil {
 		t.Fatal(err)
 	}
-	root, err := os.MkdirTemp(testutil.ShortTempRoot(), "lf-jrec-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(root) })
-	root, err = filepath.EvalSymlinks(root)
-	if err != nil {
-		t.Fatal(err)
-	}
+	root := advisoryTestHome(t)
 	ref, err := naming.ParseRef(session.TaskRef)
 	if err != nil {
 		t.Fatal(err)

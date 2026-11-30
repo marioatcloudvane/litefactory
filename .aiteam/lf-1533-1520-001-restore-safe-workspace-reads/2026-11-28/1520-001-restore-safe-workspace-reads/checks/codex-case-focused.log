@@ -1,0 +1,54 @@
+=== RUN   TestJudgeFilesystemRejectsOverlappingRoots
+=== RUN   TestJudgeFilesystemRejectsOverlappingRoots//private/var/folders/t7/y76km1p93ygds_ycnt6zl92r0000gn/T
+=== RUN   TestJudgeFilesystemRejectsOverlappingRoots//private/var/folders/t7/y76km1p93ygds_ycnt6zl92r0000gn/T/nested
+=== RUN   TestJudgeFilesystemRejectsOverlappingRoots//private/var/folders/t7/y76km1p93ygds_ycnt6zl92r0000gn
+=== RUN   TestJudgeFilesystemRejectsOverlappingRoots//Users/mariomh/.lf-worktrees/litefactory/task-1533/internal/codex/.judge-evidence-661147826/temp-alias
+=== RUN   TestJudgeFilesystemRejectsOverlappingRoots//Users/mariomh/.lf-worktrees/litefactory/task-1533/internal/codex/.judge-evidence-661147826/temp-alias/nested
+=== RUN   TestJudgeFilesystemRejectsOverlappingRoots//Users/mariomh/.lf-worktrees/litefactory/task-1533/internal/codex/.judge-evidence-661147826/dangling
+=== RUN   TestJudgeFilesystemRejectsOverlappingRoots//Users/mariomh/.lf-worktrees/litefactory/task-1533/internal/codex/.judge-evidence-661147826/dangling/nested
+=== RUN   TestJudgeFilesystemRejectsOverlappingRoots//
+=== RUN   TestJudgeFilesystemRejectsOverlappingRoots//Users/mariomh/.lf-worktrees/litefactory/task-1533/internal/codex/.judge-evidence-661147826/../.judge-evidence-661147826
+--- PASS: TestJudgeFilesystemRejectsOverlappingRoots (0.01s)
+    --- PASS: TestJudgeFilesystemRejectsOverlappingRoots//private/var/folders/t7/y76km1p93ygds_ycnt6zl92r0000gn/T (0.00s)
+    --- PASS: TestJudgeFilesystemRejectsOverlappingRoots//private/var/folders/t7/y76km1p93ygds_ycnt6zl92r0000gn/T/nested (0.00s)
+    --- PASS: TestJudgeFilesystemRejectsOverlappingRoots//private/var/folders/t7/y76km1p93ygds_ycnt6zl92r0000gn (0.00s)
+    --- PASS: TestJudgeFilesystemRejectsOverlappingRoots//Users/mariomh/.lf-worktrees/litefactory/task-1533/internal/codex/.judge-evidence-661147826/temp-alias (0.00s)
+    --- PASS: TestJudgeFilesystemRejectsOverlappingRoots//Users/mariomh/.lf-worktrees/litefactory/task-1533/internal/codex/.judge-evidence-661147826/temp-alias/nested (0.00s)
+    --- PASS: TestJudgeFilesystemRejectsOverlappingRoots//Users/mariomh/.lf-worktrees/litefactory/task-1533/internal/codex/.judge-evidence-661147826/dangling (0.00s)
+    --- PASS: TestJudgeFilesystemRejectsOverlappingRoots//Users/mariomh/.lf-worktrees/litefactory/task-1533/internal/codex/.judge-evidence-661147826/dangling/nested (0.00s)
+    --- PASS: TestJudgeFilesystemRejectsOverlappingRoots// (0.00s)
+    --- PASS: TestJudgeFilesystemRejectsOverlappingRoots//Users/mariomh/.lf-worktrees/litefactory/task-1533/internal/codex/.judge-evidence-661147826/../.judge-evidence-661147826 (0.00s)
+=== RUN   TestJudgeFilesystemCanonicalizesAliasesAndKeepsComponentBoundaries
+--- PASS: TestJudgeFilesystemCanonicalizesAliasesAndKeepsComponentBoundaries (0.00s)
+=== RUN   TestValidateAdvisoryWorkspaceRejectsUnsafeLayouts
+=== RUN   TestValidateAdvisoryWorkspaceRejectsUnsafeLayouts//Users/mariomh/.lf-worktrees/litefactory/task-1533/internal/codex/.judge-evidence-3706397036/factory
+=== RUN   TestValidateAdvisoryWorkspaceRejectsUnsafeLayouts//Users/mariomh/.lf-worktrees/litefactory/task-1533/internal/codex/.judge-evidence-3706397036/factory/advisory
+=== RUN   TestValidateAdvisoryWorkspaceRejectsUnsafeLayouts//Users/mariomh/.lf-worktrees/litefactory/task-1533/internal/codex/.judge-evidence-3706397036
+=== RUN   TestValidateAdvisoryWorkspaceRejectsUnsafeLayouts//private/var/folders/t7/y76km1p93ygds_ycnt6zl92r0000gn/T/advisory
+=== RUN   TestValidateAdvisoryWorkspaceRejectsUnsafeLayouts//Users/mariomh/.lf-worktrees/litefactory/task-1533/internal/codex/.judge-evidence-3706397036/alias/new/advisory
+=== RUN   TestValidateAdvisoryWorkspaceRejectsUnsafeLayouts//Users/mariomh
+=== RUN   TestValidateAdvisoryWorkspaceRejectsUnsafeLayouts//Users/mariomh/.ssh/advisory
+=== RUN   TestValidateAdvisoryWorkspaceRejectsUnsafeLayouts//run/lf-advisory
+=== RUN   TestValidateAdvisoryWorkspaceRejectsUnsafeLayouts//etc/lf-advisory
+=== RUN   TestValidateAdvisoryWorkspaceRejectsUnsafeLayouts//
+=== RUN   TestValidateAdvisoryWorkspaceRejectsUnsafeLayouts/temp_alias_covers_evidence
+--- PASS: TestValidateAdvisoryWorkspaceRejectsUnsafeLayouts (0.01s)
+    --- PASS: TestValidateAdvisoryWorkspaceRejectsUnsafeLayouts//Users/mariomh/.lf-worktrees/litefactory/task-1533/internal/codex/.judge-evidence-3706397036/factory (0.00s)
+    --- PASS: TestValidateAdvisoryWorkspaceRejectsUnsafeLayouts//Users/mariomh/.lf-worktrees/litefactory/task-1533/internal/codex/.judge-evidence-3706397036/factory/advisory (0.00s)
+    --- PASS: TestValidateAdvisoryWorkspaceRejectsUnsafeLayouts//Users/mariomh/.lf-worktrees/litefactory/task-1533/internal/codex/.judge-evidence-3706397036 (0.00s)
+    --- PASS: TestValidateAdvisoryWorkspaceRejectsUnsafeLayouts//private/var/folders/t7/y76km1p93ygds_ycnt6zl92r0000gn/T/advisory (0.00s)
+    --- PASS: TestValidateAdvisoryWorkspaceRejectsUnsafeLayouts//Users/mariomh/.lf-worktrees/litefactory/task-1533/internal/codex/.judge-evidence-3706397036/alias/new/advisory (0.00s)
+    --- PASS: TestValidateAdvisoryWorkspaceRejectsUnsafeLayouts//Users/mariomh (0.00s)
+    --- PASS: TestValidateAdvisoryWorkspaceRejectsUnsafeLayouts//Users/mariomh/.ssh/advisory (0.00s)
+    --- PASS: TestValidateAdvisoryWorkspaceRejectsUnsafeLayouts//run/lf-advisory (0.00s)
+    --- PASS: TestValidateAdvisoryWorkspaceRejectsUnsafeLayouts//etc/lf-advisory (0.00s)
+    --- PASS: TestValidateAdvisoryWorkspaceRejectsUnsafeLayouts// (0.00s)
+    --- PASS: TestValidateAdvisoryWorkspaceRejectsUnsafeLayouts/temp_alias_covers_evidence (0.00s)
+=== RUN   TestJudgeFilesystemRejectsCaseAliasedProtectedRoots
+--- PASS: TestJudgeFilesystemRejectsCaseAliasedProtectedRoots (0.01s)
+=== RUN   TestJudgeFilesystemRejectsMissingProtectedCaseSuffix
+--- PASS: TestJudgeFilesystemRejectsMissingProtectedCaseSuffix (0.00s)
+=== RUN   TestJudgeNativeShellReadsOnlyCheckoutAndContext
+--- PASS: TestJudgeNativeShellReadsOnlyCheckoutAndContext (0.33s)
+PASS
+ok  	github.com/cloudvane/litefactory/internal/codex	0.833s

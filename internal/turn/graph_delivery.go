@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/cloudvane/litefactory/internal/github"
@@ -68,6 +69,9 @@ type graphDeliveryProgress struct {
 	Commit              string
 	PR                  github.DeliveryPR
 	Integration, Closed bool
+	// Conflicts names the paths a base merge conflicts on when the conflict is
+	// handed back to the agent through revalidate.
+	Conflicts []string `json:"conflicts,omitempty"`
 }
 
 // Execute saves, pushes, opens or finds the PR, merges it and closes the issue.
@@ -155,10 +159,19 @@ func (h GraphDelivery) Execute(ctx context.Context, opts Options, req ActivityRe
 				}
 				res, e := finish("revalidate", "The current branch differs from the checked repair; rerun its checks.")
 				return res, true, e
-			default:
-				res, e := finish("blocked", fmt.Sprintf("Bringing %s into %s could not complete. Conflicting files: %s. %s. Reply with how to resolve these conflicts.", binding.Target, binding.Branch, strings.Join(state.Conflicts, ", "), state.Reason))
+			case "conflict":
+				if len(state.Conflicts) == 0 {
+					break
+				}
+				// A factory step cannot resolve a merge conflict, and an owner
+				// reply that only re-runs it meets the same conflict (#1560).
+				// The agent resolves it in its checkout and is checked again.
+				out.Conflicts = slices.Clone(state.Conflicts)
+				res, e := finish("revalidate", fmt.Sprintf("Bringing %s into %s conflicts in: %s. %s. The agent resolves these conflicts in its checkout and reruns its checks.", binding.Target, binding.Branch, strings.Join(state.Conflicts, ", "), state.Reason))
 				return res, true, e
 			}
+			res, e := finish("blocked", fmt.Sprintf("Bringing %s into %s could not complete. %s. Reply to retry this step.", binding.Target, binding.Branch, state.Reason))
+			return res, true, e
 		}
 		if h.Operation == "" || h.Operation == "push" {
 			if res, stop, err := sync(); stop {
