@@ -2285,7 +2285,11 @@ func (d *Daemon) drain(ctx context.Context, t *task, watermark int64) (bool, err
 			continue
 		}
 		t.queue = comments[i:]
+		queuedBefore := t.inputQueued
+		t.inputQueued = false
 		err := d.handleComment(ctx, t, c)
+		queuedHere := t.inputQueued
+		t.inputQueued = queuedBefore || queuedHere
 		t.queue = nil
 		if err != nil {
 			return false, err
@@ -2302,6 +2306,13 @@ func (d *Daemon) drain(ctx context.Context, t *task, watermark int64) (bool, err
 			}
 		}
 		if !consumed {
+			// A held owner comment must not hold the owner's /doctor behind it:
+			// the Doctor is how a wedged task is repaired (#1567).
+			if queuedHere {
+				if err := d.startDoctorAheadOfQueue(ctx, t, comments[i+1:]); err != nil {
+					return false, err
+				}
+			}
 			t.log.DebugContext(ctx, "comment was not consumed; stopping this task's queue here so a "+
 				"later tick retries it. Processing the comments after it would advance the watermark past this one",
 				slog.Int64("comment_id", c.ID))
@@ -2524,6 +2535,13 @@ func (d *Daemon) handleComment(ctx context.Context, t *task, c github.Comment) e
 	// any occupied-wait/no-next-step refusal can advance the comment cursor.
 	if fields := strings.Fields(c.Body); len(fields) > 0 && fields[0] == "/guide" {
 		return d.handleOwnerGuide(ctx, t, c)
+	}
+	if ahead, err := d.doctorStartedAhead(ctx, t, c); err != nil || ahead {
+		if ahead {
+			d.commentFate(ctx, t, c.ID, fateIgnored, "ignored, its Doctor already started ahead of the queue")
+			_, err = d.reporter.Consume(ctx, t.session.ID, c.ID)
+		}
+		return d.leave(ctx, t, log, "could not consume a /doctor whose Doctor already started", err)
 	}
 	if commandForCode.Kind == turn.KindFreeText {
 		retained, err := d.retainOrdinaryOwnerInput(ctx, t, c)
