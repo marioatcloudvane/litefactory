@@ -168,8 +168,10 @@ conversation. Each name selects these draft members:
 
 Stage restrictions the validator enforces:
 - story may select intent, dependencies and conversation only.
-- technical may select any section except criteria and tasks; intent changes belong
-  to the story stage, so route them there.
+- technical may select any section except criteria and tasks. When the owner
+  changes the story's intent, select intent with the changed text: the factory
+  then reopens the story stage, so the owner reviews the story text again before
+  the technical stage.
 - acceptance may select any section.
 - create selects nothing: it has no section list and no expected revision, and is
   valid only at the story stage. Retire carries no section list either.
