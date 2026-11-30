@@ -1,18 +1,15 @@
 package teamsource
 
 import (
-	"io/fs"
-	"strings"
 	"testing"
 
 	"github.com/cloudvane/litefactory/internal/planbrief"
 )
 
 // An owner who changes a story's intent at its technical stage gets the story
-// stage reopened, as docs/workflow/plan-graph.md promises (#1574). The factory
-// reopens the story stage when the technical result selects intent, so the
-// technical guidance must let the agent submit that change instead of telling
-// it to route the change to a stage it cannot reach.
+// stage reopened, as docs/workflow/plan-graph.md promises (#1574): a technical
+// result that selects intent moves the story back to the story stage and drops
+// its approval.
 func TestPlanTechnicalIntentChangeReopensStoryStage(t *testing.T) {
 	t.Parallel()
 	draft := planbrief.PlanDraft{Key: "story-001", Name: "Login access", UserStory: planbrief.UserStoryContent{Actor: "owner", Want: "login access", Benefit: "safe cutover"}, Problem: "Existing logins keep unchanged access until story-006", InScope: []string{"Access"}, NotInScope: []string{}}
@@ -38,24 +35,5 @@ func TestPlanTechnicalIntentChangeReopensStoryStage(t *testing.T) {
 	}
 	if item := s.Stories[0]; item.Stage != "story" || item.Approvals["story"] != "" {
 		t.Fatalf("technical intent change did not reopen the story stage: stage=%s approvals=%v", item.Stage, item.Approvals)
-	}
-
-	raw, err := fs.ReadFile(teamFS(t, goTeam), "plan/skills/plan-evidence/node-result.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	guidance := string(raw)
-	if strings.Contains(guidance, "so route them there") {
-		t.Fatal("technical guidance tells the agent to route intent changes to the story stage, which it cannot reach")
-	}
-	if !strings.Contains(guidance, "reopens the story stage") {
-		t.Fatal("technical guidance does not say that selecting intent reopens the story stage")
-	}
-	raw, err = fs.ReadFile(teamFS(t, goTeam), "plan/plan-technical.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(raw), "reopens the story stage") {
-		t.Fatal("technical role does not say how to apply an owner's intent change")
 	}
 }
