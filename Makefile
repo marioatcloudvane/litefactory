@@ -509,9 +509,10 @@ RACE_TESTS_cli := \
 	TestMeterTextDetailsExposeMeasurementsAndProvenance \
 	TestTeamBindingProcessHelper
 
+# An explicit template keeps macOS mktemp inside the sandbox's TMPDIR.
 test:
 	@set -e; \
-	summary="$$(mktemp)"; \
+	summary="$$(mktemp "$${TMPDIR:-/tmp}/lf-test-summary.XXXXXX")"; \
 	trap 'rm -f "$$summary"' EXIT HUP INT TERM; \
 	$(GO) build -o "$$summary" ./scripts/test-summary; \
 	selected="$$($(GO) list $(PKGS))"; \
