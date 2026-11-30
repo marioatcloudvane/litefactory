@@ -33,8 +33,8 @@ import (
 const refillTicks = 20
 
 // TestFourthStartsWhenFirstFinishesNotAfterAllThreeComplete is AC-PAR-1.6: 5
-// comments on 5 different issues with max_concurrent_runs: 3 start exactly 3
-// at once; the 4th starts when the first of those three finishes, and the
+// comments on 5 different issues with two shared slots plus one protected
+// slot start exactly 3 at once; the 4th starts when the first of those three finishes, and the
 // 5th when the second finishes — never only once all three have completed.
 //
 // Which three of the five the round-robin actually starts first is not
@@ -60,8 +60,11 @@ const refillTicks = 20
 // check on the other two, right after the 4th is confirmed, closes the same
 // gap for an implementation that batches in some other, less obvious shape.
 func TestFourthStartsWhenFirstFinishesNotAfterAllThreeComplete(t *testing.T) {
+	// The fake executor retains its observation reservation; it does not run
+	// graph admission. Two shared slots plus the protected slot give three
+	// simultaneous workers, preserving the refill and accounting assertions.
 	f := newFixture(t)
-	f.daemon = f.newDaemon(daemon.Options{MaxConcurrentRuns: 3})
+	f.daemon = f.newDaemon(daemon.Options{MaxConcurrentRuns: 2})
 
 	issues := [5]int{301, 302, 303, 304, 305}
 	comments := [5]int64{9001, 9002, 9003, 9004, 9005}

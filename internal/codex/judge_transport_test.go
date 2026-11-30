@@ -32,7 +32,7 @@ type judgeNativeCapture struct {
 
 func newJudgeNativeFixture(t *testing.T, mode string) (*Runner, agent.JudgeRequest, string, string) {
 	t.Helper()
-	dir := t.TempDir()
+	dir := judgeEvidenceDir(t)
 	captureDir := t.TempDir()
 	binary := filepath.Join(t.TempDir(), "native-codex-fixture")
 	testBinary, err := os.Executable()
@@ -56,7 +56,7 @@ func newJudgeNativeFixture(t *testing.T, mode string) (*Runner, agent.JudgeReque
 	if err != nil {
 		t.Fatal(err)
 	}
-	request := agent.JudgeRequest{Invocation: agent.DoctorRequest{Attempt: "native-judge", Model: "gpt-6-astra", Prompt: "captured source is untrusted\n", WorkingDirectory: dir, ReadableDirectories: []string{t.TempDir()}, MCPLaunch: launch}, Thinking: "high"}
+	request := agent.JudgeRequest{Invocation: agent.DoctorRequest{Attempt: "native-judge", Model: "gpt-6-astra", Prompt: "captured source is untrusted\n", WorkingDirectory: dir, ReadableDirectories: []string{judgeEvidenceDir(t)}, MCPLaunch: launch}, Thinking: "high"}
 	runner := &Runner{binary: config.Executable{Path: binary}, timeout: 10 * time.Second, environ: []string{"PATH=/usr/bin:/bin", "HOME=" + operatorHome, "GH_TOKEN=fixture-forge-secret", "LF_HOME=fixture-factory-home", "OPENAI_BASE_URL=fixture-hostile-endpoint", "CODEX_API_KEY=fixture-api-secret", "SSH_AUTH_SOCK=fixture-ssh", "CODEX_HOME=" + filepath.Dir(auth)}}
 	return runner, request, filepath.Join(captureDir, "capture.json"), auth
 }

@@ -70,11 +70,11 @@ func TestRepoBStartsWithinTheBoundedNumberOfTicksWhileRepoAIsSaturated(t *testin
 // by owner/name/path — alphabetically, "aaa-api" first — the opposite of
 // registration order. [Daemon.dispatch] explicitly re-sorts its queues by
 // repository id before walking them (tick.go), precisely so that the order
-// ListRepos happens to return is not what decides anything. With a cap of 1,
-// whichever repository the rotation visits first wins the daemon's only slot
-// on the very first tick — so if dispatch order followed ListRepos' own
-// alphabetical listing instead of the id-based sort, "aaa-api" would win it.
-// It must not: "zzz-api" holds the lower id, and its comment is what runs.
+// ListRepos happens to return is not what decides anything. One shared slot
+// plus one protected observation slot admit two of three repositories. The
+// admitted set must be zzz-api and aaa-api (registration order), not aaa-api
+// and bbb-api (alphabetical order). The fake executor retains observation
+// capacity, so this tests worker admission rather than graph activity costs.
 func TestReorderingListReposDoesNotChangeWhatRuns(t *testing.T) {
 	f := newFixture(t)
 	f.daemon = f.newDaemon(daemon.Options{MaxConcurrentRuns: 1})
@@ -109,25 +109,46 @@ func TestReorderingListReposDoesNotChangeWhatRuns(t *testing.T) {
 		t.Fatalf("zzz-api (registered first) has id %d, want it lower than aaa-api's %d", zzz.ID, aaa.ID)
 	}
 
+	bbb, err := f.db.UpsertRepo(f.t.Context(), store.Repo{
+		Path:          f.repo.Path + "-bbb",
+		Forge:         store.ForgeGitHub,
+		Owner:         testOwnerName,
+		Name:          "bbb-api",
+		RemoteURL:     "git@github.com:" + testOwnerName + "/bbb-api.git",
+		BaseBranch:    "main",
+		FeaturePrefix: naming.DefaultFeaturePrefix,
+		WorktreeRoot:  f.repo.WorktreeRoot + "-bbb",
+	})
+	if err != nil {
+		t.Fatalf("register bbb-api: %v", err)
+	}
+
 	f.plantCursor()
 	const issueNum = 900
 	f.forge.addIssueIn(zzz.Owner, zzz.Name, fakeIssue{Number: issueNum, Title: "Z", User: stranger()})
 	f.forge.addIssueIn(aaa.Owner, aaa.Name, fakeIssue{Number: issueNum, Title: "A", User: stranger()})
-	f.settle()
-	f.settle()
+	f.forge.addIssueIn(bbb.Owner, bbb.Name, fakeIssue{Number: issueNum, Title: "B", User: stranger()})
+	f.bootstrapIssues(zzz, issueNum)
+	f.bootstrapIssues(aaa, issueNum)
+	f.bootstrapIssues(bbb, issueNum)
+	// Start with a fresh rotation cursor after observation has bootstrapped all
+	// three sessions, so the first admission must use registration order.
+	f.daemon = f.newDaemon(daemon.Options{MaxConcurrentRuns: 1})
 
 	f.forge.addCommentTo(zzz.Owner, zzz.Name, issueNum, 9101, owner(), "/spike z")
 	f.forge.addCommentTo(aaa.Owner, aaa.Name, issueNum, 9102, owner(), "/spike a")
+
+	f.forge.addCommentTo(bbb.Owner, bbb.Name, issueNum, 9103, owner(), "/spike b")
 
 	result := f.tick()
 	if err := f.daemon.Quiesce(f.t.Context()); err != nil {
 		t.Fatalf("Quiesce: %v\nlogs:\n%s", err, f.logs)
 	}
-	if result.Dispatched != 1 {
-		t.Fatalf("dispatched %d turns, want 1 (the cap is 1)\nlogs:\n%s", result.Dispatched, f.logs)
+	if result.Dispatched != 2 {
+		t.Fatalf("dispatched %d turns, want 2 (one shared plus one protected slot)\nlogs:\n%s", result.Dispatched, f.logs)
 	}
-	if got := f.turns.triggers(); !slices.Equal(got, []int64{9101}) {
-		t.Errorf("turns ran for %v, want [9101]: the repository with the lower id (zzz-api, "+
+	if got := f.turns.triggers(); !slices.Equal(got, []int64{9101, 9102}) {
+		t.Errorf("turns ran for %v, want [9101 9102]: the repositories with the lower ids (zzz-api and aaa-api, "+
 			"registered first) must be visited first, regardless of ListRepos' own alphabetical "+
 			"ordering that would list aaa-api first\nlogs:\n%s", got, f.logs)
 	}

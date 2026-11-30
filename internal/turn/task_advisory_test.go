@@ -5,7 +5,6 @@ import (
 	"os"
 	"testing"
 
-	"github.com/cloudvane/litefactory/internal/config"
 	"github.com/cloudvane/litefactory/internal/factorylib/factorylibtest"
 	"github.com/cloudvane/litefactory/internal/taskdiscussion"
 )
@@ -37,7 +36,7 @@ func TestTaskAdvisoryResultRejectsWorkflowAuthority(t *testing.T) {
 	}
 }
 func TestTaskAdvisoryCapturedClosureAndWorkspace(t *testing.T) {
-	paths := config.NewPaths(t.TempDir())
+	paths := advisoryTestPaths(t)
 	factorylibtest.Install(t, paths)
 	raw, err := CaptureTaskAdvisoryGuidance(t.Context(), paths, "Captured analytical facts", "")
 	if err != nil {
@@ -50,7 +49,7 @@ func TestTaskAdvisoryCapturedClosureAndWorkspace(t *testing.T) {
 	if len(guidance.Advisory) == 0 {
 		t.Fatal("missing immutable advisory capture")
 	}
-	runner := &TaskAdvisoryRunner{}
+	runner := &TaskAdvisoryRunner{Paths: paths}
 	workspace, err := runner.openTaskAdvisoryWorkspace(t.Context(), taskdiscussion.RunRequest{Basis: taskdiscussion.Basis{Evidence: json.RawMessage(`{}`)}, Context: json.RawMessage(`[]`)}, guidance)
 	if err != nil {
 		t.Fatal(err)

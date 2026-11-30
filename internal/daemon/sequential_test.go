@@ -233,16 +233,13 @@ func TestFiveCommentsOnOneIssueOccupyExactlyOneSlot(t *testing.T) {
 	}
 }
 
-// TestAQueuedCommentBehindABusySessionOccupiesNoSlot is AC-PAR-1.7: with a
-// cap of 1 and issue A busy, issue B's eligible comment is not blocked by
-// issue A's *queued* second comment.
+// TestAQueuedCommentBehindABusySessionOccupiesNoSlot is AC-PAR-1.7: with
+// one shared slot and issue A busy, issue B uses the protected observation
+// slot while issue A's queued second comment occupies no additional slot.
 //
-// The dispatch unit is the session: issue A's queued second comment adds
-// nothing to what the pool is tracking (still exactly one occupied slot), so
-// once issue A's single worker finishes, the freed slot goes to whichever
-// candidate the fairness rotation visits first — which, by construction
-// (issue B's repository is the cyclic successor of the one that dispatched
-// last), is issue B, not issue A's own backlog.
+// Both workers are held until their concurrent admission has been checked.
+// The fake executor retains observation capacity; graph costs are tested by
+// the protected graph admission tests.
 func TestAQueuedCommentBehindABusySessionOccupiesNoSlot(t *testing.T) {
 	f := newFixture(t)
 	f.daemon = f.newDaemon(daemon.Options{MaxConcurrentRuns: 1})
@@ -251,10 +248,15 @@ func TestAQueuedCommentBehindABusySessionOccupiesNoSlot(t *testing.T) {
 	const busyComment = int64(801)
 
 	entered := make(chan struct{})
+	otherEntered := make(chan struct{})
 	release := make(chan struct{})
 	f.turns.set(func(ctx context.Context, req turn.Request) (turn.Result, error) {
-		if req.Trigger.CommentID == busyComment {
-			close(entered)
+		if req.Trigger.CommentID == busyComment || req.Trigger.CommentID == 803 {
+			if req.Trigger.CommentID == busyComment {
+				close(entered)
+			} else {
+				close(otherEntered)
+			}
 			select {
 			case <-release:
 			case <-ctx.Done():
@@ -264,8 +266,8 @@ func TestAQueuedCommentBehindABusySessionOccupiesNoSlot(t *testing.T) {
 		return f.ranSuccessfully(ctx, req)
 	})
 
-	// Bootstrap both sessions before either has a comment. The cap is 1, so
-	// this deliberately takes two ticks: fixed and bounded, not a retry loop.
+	// Bootstrap both sessions before either has a comment. Each issue is
+	// introduced on its own tick, before the concurrent execution checks.
 	f.plantCursor()
 	f.issue("Add a /health endpoint")
 	f.settle()
@@ -274,10 +276,10 @@ func TestAQueuedCommentBehindABusySessionOccupiesNoSlot(t *testing.T) {
 
 	f.forge.addComment(testIssue, busyComment, owner(), "/spike busy")
 	first := f.tick()
-	if first.Dispatched != 1 {
+	if first.Dispatched != 2 {
 		close(release)
 		_ = f.daemon.Quiesce(f.t.Context())
-		t.Fatalf("first tick dispatched %d, want 1\nlogs:\n%s", first.Dispatched, f.logs)
+		t.Fatalf("first tick dispatched %d, want busy A plus idle B observation\nlogs:\n%s", first.Dispatched, f.logs)
 	}
 	select {
 	case <-entered:
@@ -291,11 +293,24 @@ func TestAQueuedCommentBehindABusySessionOccupiesNoSlot(t *testing.T) {
 	f.forge.addComment(testIssue, 802, owner(), "/spike queued behind the busy session")
 	f.forge.addCommentTo(other.Owner, other.Name, otherIssue, 803, owner(), "/spike issue B")
 	second := f.tick()
-	if second.Dispatched != 0 {
+	if second.Dispatched != 1 {
 		close(release)
 		_ = f.daemon.Quiesce(f.t.Context())
-		t.Fatalf("second tick dispatched %d turns, want 0: the daemon's only slot is held by "+
-			"issue A\nlogs:\n%s", second.Dispatched, f.logs)
+		t.Fatalf("second tick dispatched %d, want issue B in the protected slot", second.Dispatched)
+	}
+	select {
+	case <-otherEntered:
+	case <-time.After(rendezvousTimeout):
+		close(release)
+		t.Fatal("issue B did not start while issue A was busy")
+	}
+	if got := f.turns.triggers(); !slices.Equal(got, []int64{busyComment, 803}) {
+		close(release)
+		t.Fatalf("while both slots are held, turns = %v; queued comment must not start", got)
+	}
+	if got := f.tick(); got.Dispatched != 0 {
+		close(release)
+		t.Fatalf("busy sessions dispatched again: %+v", got)
 	}
 
 	close(release)
@@ -303,9 +318,7 @@ func TestAQueuedCommentBehindABusySessionOccupiesNoSlot(t *testing.T) {
 		t.Fatalf("Quiesce: %v\nlogs:\n%s", err, f.logs)
 	}
 
-	// The slot is free now. Issue B's repository is the cyclic successor of
-	// the one that dispatched last (issue A's), so it is visited — and given
-	// a free slot — first: issue B's comment is what claims it, deterministically.
+	// Both slots are free now; the queued comment can run exactly once.
 	third := f.tick()
 	if err := f.daemon.Quiesce(f.t.Context()); err != nil {
 		t.Fatalf("Quiesce: %v\nlogs:\n%s", err, f.logs)
@@ -313,13 +326,12 @@ func TestAQueuedCommentBehindABusySessionOccupiesNoSlot(t *testing.T) {
 	if third.Dispatched < 1 {
 		t.Fatalf("third tick dispatched %d turns, want at least 1\nlogs:\n%s", third.Dispatched, f.logs)
 	}
-	if got := f.turns.triggers(); !slices.Contains(got, int64(803)) {
-		t.Errorf("turns ran for %v; issue B's comment (803) must have claimed the freed slot, not "+
-			"be starved behind issue A's queued second comment\nlogs:\n%s", got, f.logs)
+	if got := f.turns.triggers(); !slices.Contains(got, int64(802)) {
+		t.Errorf("turns ran for %v; issue A's queued comment (802) must now claim a freed slot, not "+
+			"remain blocked after its worker completed\nlogs:\n%s", got, f.logs)
 	}
 
-	// Whatever is left over — issue A's queued comment, if this tick's single
-	// slot went to issue B alone — runs on the next, final tick.
+	// An additional tick must not duplicate any completed comment.
 	_ = f.settle()
 	if got := f.turns.triggers(); !slices.Equal(got, []int64{busyComment, 802, 803}) {
 		t.Errorf("turns ran for %v, want [%d 802 803]\nlogs:\n%s", got, busyComment, f.logs)

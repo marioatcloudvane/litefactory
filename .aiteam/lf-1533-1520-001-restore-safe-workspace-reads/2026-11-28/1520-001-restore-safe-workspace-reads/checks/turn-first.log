@@ -1,0 +1,9 @@
+--- FAIL: TestWorkflowJudgeInstructionsSurviveLibraryReinstallAndRestore (0.44s)
+    judge_instruction_capture_test.go:181: repository /private/var/folders/t7/y76km1p93ygds_ycnt6zl92r0000gn/T/TestWorkflowJudgeInstructionsSurviveLibraryReinstallAndRestore2677773683/002/clone requested workflow research: execute graph activity "lf_judge": unsafe advisory workspace "/private/tmp/lf-jinst-3326502462-advisory" overlaps protected root "/private/tmp"
+--- FAIL: TestTurnImposesNoAmbientDeadline (0.08s)
+    gate_test.go:360: judgeWorkspace.close calls context.WithTimeout; internal/turn imposes no deadline of its own, because git commands start theirs at exec time (AC-PAR-3.6)
+    gate_test.go:360: judgeWorkspace.checkout calls context.WithTimeout; internal/turn imposes no deadline of its own, because git commands start theirs at exec time (AC-PAR-3.6)
+    gate_test.go:360: openAdvisoryWorkspace calls context.WithTimeout; internal/turn imposes no deadline of its own, because git commands start theirs at exec time (AC-PAR-3.6)
+FAIL
+FAIL	github.com/cloudvane/litefactory/internal/turn	792.704s
+FAIL

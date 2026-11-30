@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path"
 	"path/filepath"
@@ -28,6 +29,7 @@ import (
 // through the provider's enforced read-only judge transport. It has no forge
 // publisher, owner action invocation or workflow result service.
 type BrainstormScanRunner struct {
+	Logger     *slog.Logger
 	DB         *store.DB
 	Paths      config.Paths
 	Executable string
@@ -275,23 +277,17 @@ func brainstormScanRepository(ctx context.Context, db *store.DB, ref string) (st
 // branch at the commit the registered clone last fetched, and writes the scan
 // context files read-only. It never fetches.
 func (r *BrainstormScanRunner) openWorkspace(ctx context.Context, repo store.Repo, in brainstorm.RunRequest) (_ *brainstormScanWorkspace, returnedErr error) {
-	root, err := os.MkdirTemp("", "lf-brainstorm-scan-")
+	base, err := openAdvisoryWorkspace(ctx, advisoryWorkspaceOptions{paths: r.Paths, kind: "brainstorm-scan", git: r.Git, logger: r.Logger})
 	if err != nil {
 		return nil, err
 	}
-	w := &brainstormScanWorkspace{judgeWorkspace: &judgeWorkspace{root: root}}
+	w := &brainstormScanWorkspace{judgeWorkspace: base}
 	defer func() {
 		if returnedErr != nil {
 			returnedErr = errors.Join(returnedErr, w.close(context.WithoutCancel(ctx)))
 		}
 	}()
-	if w.root, err = filepath.EvalSymlinks(root); err != nil {
-		w.root = root
-		return nil, err
-	}
-	w.repo, w.context = filepath.Join(w.root, "repo"), filepath.Join(w.root, "context")
 	dir := filepath.Join(w.context, "brainstorm")
-	w.files = dir
 	if err = os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
@@ -327,28 +323,15 @@ func (r *BrainstormScanRunner) openWorkspace(ctx context.Context, repo store.Rep
 	if err != nil {
 		return nil, err
 	}
-	if _, err = clone.WorktreeAdd(ctx, w.repo, git.WorktreeAddOptions{Branch: commit, Detach: true}); err != nil {
+	if err = w.checkout(ctx, clone, commit); err != nil {
 		return nil, err
 	}
 	w.clone, w.commit = clone, commit
 	return w, nil
 }
 
-// brainstormScanWorkspace makes the read-only context files removable again on close.
-type brainstormScanWorkspace struct {
-	*judgeWorkspace
-	files string
-}
-
-func (w *brainstormScanWorkspace) close(ctx context.Context) error {
-	if w.files != "" {
-		//nolint:gosec // Restore owner write on the private directory so it can be removed.
-		if err := os.Chmod(w.files, 0o700); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return errors.Join(err, w.judgeWorkspace.close(ctx))
-		}
-	}
-	return w.judgeWorkspace.close(ctx)
-}
+// brainstormScanWorkspace shares the advisory lifetime and read-only context cleanup.
+type brainstormScanWorkspace struct{ *judgeWorkspace }
 
 // brainstormScanResults is the private, fenced result writer of one scan execution.
 type brainstormScanResults struct {

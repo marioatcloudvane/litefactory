@@ -84,6 +84,23 @@ type ValidateSlots interface {
 	TryAcquire(ctx context.Context) (release func(), ok bool, err error)
 }
 
+// protectedReviewSlots distinguishes independent reviewers from weighted child
+// workflows, which must never borrow the protected lane for heavy execution.
+type protectedReviewSlots interface {
+	TryAcquireReview(context.Context) (func(), bool, error)
+	ReviewCapacity() (int, int)
+}
+
+func acquireReviewSlot(ctx context.Context, slots ValidateSlots) (func(), bool, error) {
+	if protected, ok := slots.(protectedReviewSlots); ok {
+		return protected.TryAcquireReview(ctx)
+	}
+	if weighted, ok := slots.(WeightedValidateSlots); ok {
+		return weighted.TryAcquireWeighted(ctx, 1)
+	}
+	return slots.TryAcquire(ctx)
+}
+
 // ValidateReviewActivity runs the three read-only reviewers side by side on a
 // scratch checkout detached at the final tested commit, each in its own run
 // slot, and records each result. It returns
@@ -149,6 +166,9 @@ func (h ValidateReviewActivity) admit(ctx context.Context, opts Options, req Act
 	}
 	if weighted, ok := h.b.Slots.(WeightedValidateSlots); ok {
 		_, total := weighted.Capacity()
+		if protected, ok := h.b.Slots.(protectedReviewSlots); ok {
+			_, total = protected.ReviewCapacity()
+		}
 		parent := 0
 		if stepCapacity(ctx) != nil {
 			parent, err = graphexec.SlotCost(h.b.Profile, req.Node)
@@ -160,13 +180,7 @@ func (h ValidateReviewActivity) admit(ctx context.Context, opts Options, req Act
 			return false, nil, nil
 		}
 	}
-	var release func()
-	var ok bool
-	if weighted, supports := h.b.Slots.(WeightedValidateSlots); supports {
-		release, ok, err = weighted.TryAcquireWeighted(ctx, 1)
-	} else {
-		release, ok, err = h.b.Slots.TryAcquire(ctx)
-	}
+	release, ok, err := acquireReviewSlot(ctx, h.b.Slots)
 	if !ok || err != nil {
 		return ok, nil, err
 	}
@@ -177,6 +191,9 @@ func (h ValidateReviewActivity) capacityDiagnostic(ctx context.Context, profile 
 	used, total := 0, 0
 	if weighted, ok := h.b.Slots.(WeightedValidateSlots); ok {
 		used, total = weighted.Capacity()
+	}
+	if protected, ok := h.b.Slots.(protectedReviewSlots); ok {
+		used, total = protected.ReviewCapacity()
 	}
 	cost := 1
 	if stepCapacity(ctx) != nil {
@@ -301,10 +318,8 @@ func (h ValidateReviewActivity) start(ctx context.Context, opts Options, req Act
 		var err error
 		if index == 0 && h.initialRelease != nil {
 			release, ok = h.initialRelease, true
-		} else if weighted, supports := b.Slots.(WeightedValidateSlots); supports {
-			release, ok, err = weighted.TryAcquireWeighted(ctx, 1)
 		} else {
-			release, ok, err = b.Slots.TryAcquire(ctx)
+			release, ok, err = acquireReviewSlot(ctx, b.Slots)
 		}
 		if err != nil {
 			releaseAll()
