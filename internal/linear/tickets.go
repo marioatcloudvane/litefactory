@@ -786,14 +786,18 @@ func (c *Client) logContentDifference(ctx context.Context, ref ticket.Ref, title
 	return fmt.Sprintf("%s line %d: expected %q, stored %q", field, line+1, excerptWindow(ra, column), excerptWindow(rb, column))
 }
 
-// excerptWindow returns at most 64 bytes of s around offset, about 24 before,
-// cut at UTF-8 rune starts, for an error message.
+// excerptWindow returns the whole line when it is at most 120 bytes, so the
+// owner sees it as written; otherwise 120 bytes around offset, about 40
+// before, cut at UTF-8 rune starts, for an error message.
 func excerptWindow(s string, offset int) string {
-	start := max(0, min(offset, len(s))-24)
+	if len(s) <= 120 {
+		return s
+	}
+	start := max(0, min(offset, len(s))-40)
 	for start > 0 && !utf8.RuneStart(s[start]) {
 		start--
 	}
-	end := min(len(s), start+64)
+	end := min(len(s), start+120)
 	for end < len(s) && end > start && !utf8.RuneStart(s[end]) {
 		end--
 	}

@@ -3,7 +3,6 @@ package linear
 import (
 	"encoding/json"
 	"errors"
-	"html"
 	"regexp"
 	"strconv"
 	"strings"
@@ -357,8 +356,7 @@ func comparableContent(body string) string {
 		// line is compared decoded in full.
 		// Linear also escapes those literal inline markers on prose and list
 		// lines, as it does in table cells.
-		// Linear may also escape any punctuation, store entities by name and
-		// turn quotes typographic (#1576): story lines compare as their text.
+		// Story lines compare as the text they show (#1576).
 		if story && !strings.HasPrefix(line, "|") {
 			line = storyText(line)
 		}
@@ -595,55 +593,45 @@ func decodeEntities(s string) string {
 	})
 }
 
-// storyText reduces a factory story line to its text, the canonical form
-// both sides are compared in. The renderer writes punctuation as entities;
-// Linear stores it as characters, Markdown-escaped or not, as named or
-// numeric references, and may turn quotes typographic (#1576). A literal
-// character (escaped or referenced) compares equal to the plain one, except
-// that a literal '<' or backtick stays encoded: raw, those start HTML or code,
-// which renders differently. A referenced line break stays a reference,
-// distinct from <br>. Words, digits and line order stay exact.
+// storyText reduces a factory story line to the text it shows. The renderer
+// writes punctuation as decimal entities (&#46;); Linear stores the characters
+// and backslash-escapes literal inline markers (\_, \*, \[, \], \`, \|, \<,
+// \>). Both forms are the same literal character. A literal '<' or backtick
+// stays encoded, so it still differs from a raw one, which opens HTML or code
+// (#1576). Named and hex references and other escapes stay as written.
 func storyText(line string) string {
 	var b strings.Builder
-	literal := func(r rune) {
-		switch r {
+	literal := func(c byte) {
+		switch c {
 		case '<':
 			b.WriteString("&lt;")
 		case '`':
 			b.WriteString("&#96;")
-		case '\n':
-			b.WriteString("&#10;")
-		case '\r':
-			b.WriteString("&#13;")
 		default:
-			b.WriteRune(r)
+			b.WriteByte(c)
 		}
 	}
 	for i := 0; i < len(line); i++ {
-		if line[i] == '\\' && i+1 < len(line) && strings.IndexByte(asciiPunctuation, line[i+1]) >= 0 {
+		if line[i] == '\\' && i+1 < len(line) && strings.IndexByte(storyEscapedMarkers, line[i+1]) >= 0 {
 			i++
-			literal(rune(line[i]))
+			literal(line[i])
 			continue
 		}
 		if line[i] == '&' {
-			if end := strings.IndexByte(line[i:min(len(line), i+34)], ';'); end > 0 {
-				if decoded := html.UnescapeString(line[i : i+end+1]); decoded != line[i:i+end+1] {
-					for _, r := range decoded {
-						literal(r)
-					}
-					i += end
+			if loc := punctuationEntity.FindStringIndex(line[i:]); loc != nil && loc[0] == 0 {
+				if decoded := decodeEntities(line[i : i+loc[1]]); decoded != line[i:i+loc[1]] {
+					literal(decoded[0])
+					i += loc[1] - 1
 					continue
 				}
 			}
 		}
 		b.WriteByte(line[i])
 	}
-	return storyTypography.Replace(b.String())
+	return b.String()
 }
 
-const asciiPunctuation = "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
-
-var storyTypography = strings.NewReplacer("\u00a0", " ", "\u201c", `"`, "\u201d", `"`, "\u201e", `"`, "\u2018", "'", "\u2019", "'", "\u201a", "'")
+const storyEscapedMarkers = "_*[]`|<>"
 
 // storyTableRowText compares a factory story table row by its text. Linear
 // stores an escaped cell pipe (\| or &#124;) as a bare "|", which changes the

@@ -1,0 +1,28 @@
+== de5aecd5
+    content_list_marker_test.go:50: star: Linear's "Covers: O-01, O-02, O-03, O-04, O-05, O-09, O-11, O-12" list marker must be equivalent:
+    content_list_marker_test.go:50: plus: Linear's "Covers: O-01, O-02, O-03, O-04, O-05, O-09, O-11, O-12" list marker must be equivalent:
+    content_list_marker_test.go:50: dash: Linear's "Covers: O-01, O-02, O-03, O-04, O-05, O-09, O-11, O-12" list marker must be equivalent:
+    content_list_marker_test.go:50: star: Linear's "Covers: O-06, O-07, O-08, O-10, and the filling and locking part of O-11" list marker must be equivalent:
+    content_list_marker_test.go:50: plus: Linear's "Covers: O-06, O-07, O-08, O-10, and the filling and locking part of O-11" list marker must be equivalent:
+    content_list_marker_test.go:50: dash: Linear's "Covers: O-06, O-07, O-08, O-10, and the filling and locking part of O-11" list marker must be equivalent:
+--- FAIL: TestContentEquivalentLinearStarListMarker (0.00s)
+    content_list_marker_test.go:106: error = ticket: update content: conflict: content readback differs
+--- FAIL: TestUpdateContentConflictQuotesCoversLine (0.00s)
+line 7
+  expected: "- Covers: O-01, O-02, O-03, O-04, O-05, O-09, O-11, O-12"
+  observed: "* Covers: O-01, O-02, O-03, O-04, O-05, O-09, O-11, O-12"
+line 7
+  expected: "- Covers: O-06, O-07, O-08, O-10, and the filling and locking part of O-11"
+  observed: "* Covers: O-06, O-07, O-08, O-10, and the filling and locking part of O-11"
+--- PASS: TestZZFirstDiff (0.00s)
+FAIL
+FAIL	github.com/cloudvane/litefactory/internal/linear	0.367s
+FAIL
+== ad5e0b63
+--- PASS: TestContentEquivalentLinearStarListMarker (0.00s)
+    content_list_marker_test.go:106: error = ticket: update content: conflict: content readback differs at body line 7: expected "4, O-05, O-09, O-11, O-12", stored "4, O-05, O-09, O-11, O-14"
+--- FAIL: TestUpdateContentConflictQuotesCoversLine (0.01s)
+--- PASS: TestZZFirstDiff (0.00s)
+FAIL
+FAIL	github.com/cloudvane/litefactory/internal/linear	0.429s
+FAIL

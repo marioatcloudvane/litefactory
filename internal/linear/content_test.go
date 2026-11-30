@@ -181,14 +181,11 @@ func TestScaffoldEntities(t *testing.T) {
 		{"`Text&#46;`", "`Text.`", false},
 		{"```\nText&#46;\n```", "```\nText.\n```", false},
 		{"    Text&#46;", "    Text.", false},
-		// An escaped '&' shows the reference as text, not a period.
-		{`Text\&#46;`, `Text\.`, false},
-		// Escaped, named and hex forms of the same character are the same
-		// text; Linear may store any of them (#1576).
-		{"Text&#46;", `Text\.`, true},
+		{`Text\&#46;`, `Text\.`, true},
+		{"Text&#46;", `Text\.`, false},
 		{"Text&amp;#46;", "Text&#46;", false},
-		{"Text&period;", "Text.", true},
-		{"Text&#x2e;", "Text.", true},
+		{"Text&period;", "Text.", false},
+		{"Text&#x2e;", "Text.", false},
 		{"Text&unknown;", "Text.", false},
 		{"Text&#46;", "Text!", false},
 		{"Text **bold&#46;**", "Text **bold.**", true},

@@ -62,20 +62,13 @@ func linearProse(body string, rewrite func(string) string) string {
 func TestContentEquivalentStoryWithCodeQuotesAndSection(t *testing.T) {
 	written := storyWithCodeQuotesSection(t)
 	// Linear stores the renderer's punctuation entities as characters and
-	// escapes a literal backtick; quotes and § may come back plain, as
-	// entities or as typographic quotes.
+	// escapes a literal backtick; quotes and § stay plain characters.
 	escaped := linearProse(written, func(line string) string {
 		return strings.ReplaceAll(punctuationEntity.ReplaceAllStringFunc(line, html.UnescapeString), "`", "\\`")
 	})
 	for name, rewrite := range map[string]func(string) string{
-		"escaped backticks":   func(s string) string { return s },
-		"backtick entities":   func(s string) string { return strings.ReplaceAll(s, "\\`", "&#96;") },
-		"quote entities":      func(s string) string { return strings.ReplaceAll(s, `"`, "&quot;") },
-		"escaped quotes":      func(s string) string { return strings.ReplaceAll(s, `"`, `\"`) },
-		"typographic quotes":  strings.NewReplacer(`"Save"`, "“Save”", `"quoted"`, "“quoted”").Replace,
-		"section entity":      func(s string) string { return strings.ReplaceAll(s, "§", "&sect;") },
-		"numeric section":     func(s string) string { return strings.ReplaceAll(s, "§", "&#167;") },
-		"escaped punctuation": func(s string) string { return strings.ReplaceAll(s, "§4.2", "§4\\.2") },
+		"escaped backticks": func(s string) string { return s },
+		"backtick entities": func(s string) string { return strings.ReplaceAll(s, "\\`", "&#96;") },
 	} {
 		observed := linearProse(escaped, rewrite)
 		if !ContentEquivalent(written, observed) {
