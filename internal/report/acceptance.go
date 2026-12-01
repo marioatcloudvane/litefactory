@@ -40,7 +40,7 @@ func (r *Reporter) RenderAcceptance(ctx context.Context, n AcceptanceNotice) (re
 		n.Detail = fmt.Sprintf("Owner exception %d; no validation assessment exists. Original obligations remain factually unverified.\n%s", n.OwnerExceptionID, n.Detail)
 	}
 	detail := strings.ReplaceAll(strings.ReplaceAll(n.Detail, "\r", ""), "\n", "\n    ")
-	text := fmt.Sprintf("Story %s — %s\n\nGeneration %d; validation run %d; frozen revision `%s`; retained snapshot `%s`.\n\n    %s\n\n%s", n.Story, state, n.Generation, n.RunID, n.Revision, n.Snapshot, detail, n.Marker())
+	text := fmt.Sprintf("Story %s — %s\n\n    %s\n\n%s", n.Story, state, detail, n.Marker())
 	body, err := r.redactor.Apply(ctx, text, r.limit)
 	if err != nil {
 		return redact.Body{}, err
