@@ -105,7 +105,9 @@ func TestAutomaticCancellationWinsBeforeAllocation(t *testing.T) {
 	}
 }
 
-func TestAutomaticManagedResumePreservesFrozenScope(t *testing.T) {
+// An automatic resume is a new run: it takes the tracker's current story text.
+func TestAutomaticManagedResumeUsesTrackerScope(t *testing.T) {
+	const edited = "owner edit in the tracker"
 	for _, changedGeneration := range []bool{false, true} {
 		t.Run(map[bool]string{false: "frozen scope and completed dependency", true: "generation changed refuses invocation"}[changedGeneration], func(t *testing.T) {
 			var f *fixture
@@ -120,8 +122,8 @@ func TestAutomaticManagedResumePreservesFrozenScope(t *testing.T) {
 					writeProgressEvent(t, req.WorktreePath, event)
 					mustProgress(t, f.opts.StoryProgress.Poll(t.Context()))
 				} else {
-					if req.Path != agent.PathResume || bundle.Generation != first.Generation || len(bundle.Stories) != 2 || bundle.Stories[1].Key != "US-2" || bundle.Stories[1].Body != first.Stories[1].Body || bundle.Stories[1].Revision != first.Stories[1].Revision || bundle.Stories[0].State != "completed" {
-						t.Fatalf("automatic frozen scope lost: %+v path=%v", bundle, req.Path)
+					if req.Path != agent.PathResume || bundle.Generation != first.Generation || len(bundle.Stories) != 2 || bundle.Stories[1].Key != "US-2" || bundle.Stories[1].Body != edited || bundle.Stories[1].Revision == first.Stories[1].Revision || bundle.Stories[0].State != "completed" {
+						t.Fatalf("automatic resume missed the tracker edit: %+v path=%v", bundle, req.Path)
 					}
 					authorized, err := f.db.StoryProgressAuthorized(t.Context(), bundle.RunID, "US-1")
 					mustProgress(t, err)
@@ -159,7 +161,7 @@ func TestAutomaticManagedResumePreservesFrozenScope(t *testing.T) {
 				mustProgress(t, f.db.ReplanManagedFeature(t.Context(), f.session.TaskRef, 1))
 			} else {
 				child := forge.children[201]
-				child.Body = "live edits must never become execution instructions"
+				child.Body = edited
 				forge.children[201] = child
 			}
 			c, ok, err := f.db.ReserveContinuation(t.Context(), pending[0].ID, pending[0].DueAt)
