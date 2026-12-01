@@ -292,9 +292,10 @@ func (a *Tickets) PublishReply(ctx context.Context, ref ticket.Ref, body redact.
 	return reply, nil
 }
 
-// UpdateContent compares a fresh content revision and reads back the effect.
-// GitHub has no atomic compare-and-swap; a concurrent edit can still race the
-// PATCH. A failed readback cannot confirm the effect and must retain intent.
+// UpdateContent compares a fresh content revision before the PATCH. GitHub has
+// no atomic compare-and-swap; a concurrent edit can still race the PATCH. The
+// issue the PATCH returns is the new snapshot: the tracker is the source of
+// truth and is never read back to compare (#1584).
 func (a *Tickets) UpdateContent(ctx context.Context, ref ticket.Ref, revision string, title, body redact.Body) (ticket.Snapshot, error) {
 	current, err := a.Read(ctx, ref)
 	if err != nil {
@@ -314,12 +315,9 @@ func (a *Tickets) UpdateContent(ctx context.Context, ref ticket.Ref, revision st
 	if updated.ID != currentID(ref) {
 		return ticket.Snapshot{}, &ticket.Failure{Kind: ticket.Uncertain, Operation: "update content", Cause: errors.New("mutation receipt identity differs")}
 	}
-	observed, err := a.Read(ctx, ref)
-	if err != nil {
-		return ticket.Snapshot{}, &ticket.Failure{Kind: ticket.Uncertain, Operation: "update content", Cause: err}
-	}
-	if observed.Title != title.String() || observed.Body != body.String() {
-		return ticket.Snapshot{}, &ticket.Failure{Kind: ticket.Conflict, Operation: "update content", Cause: errors.New("content readback differs")}
+	observed, err := a.snapshot(repo, updated)
+	if err != nil || !observed.Ref.Equal(ref) {
+		return ticket.Snapshot{}, &ticket.Failure{Kind: ticket.Uncertain, Operation: "update content", Cause: errors.New("mutation receipt identity differs")}
 	}
 	return observed, nil
 }
@@ -434,13 +432,6 @@ func (a *Tickets) Attach(ctx context.Context, parent, child ticket.Ref) error {
 	if err := a.client.AddSubIssue(ctx, repo, number, currentID(child)); err != nil {
 		return ticketError("attach", err, true)
 	}
-	observed, err := a.Parent(ctx, child)
-	if err != nil {
-		return &ticket.Failure{Kind: ticket.Uncertain, Operation: "attach", Cause: err}
-	}
-	if !observed.Ref.Equal(parent) {
-		return &ticket.Failure{Kind: ticket.Conflict, Operation: "attach", Cause: errors.New("parent readback differs")}
-	}
 	return nil
 }
 
@@ -505,13 +496,6 @@ func (a *Tickets) Close(ctx context.Context, ref ticket.Ref) error {
 	}
 	if err := a.client.CloseDeliveredParent(ctx, repo, number, currentID(ref)); err != nil {
 		return ticketError("close", err, true)
-	}
-	observed, err := a.Read(ctx, ref)
-	if err != nil {
-		return &ticket.Failure{Kind: ticket.Uncertain, Operation: "close", Cause: err}
-	}
-	if observed.State != "closed" {
-		return &ticket.Failure{Kind: ticket.Conflict, Operation: "close", Cause: errors.New("closure readback differs")}
 	}
 	return nil
 }

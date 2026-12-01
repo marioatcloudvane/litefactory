@@ -706,7 +706,7 @@ func TestValidateRepairReviewOnLinearIsReadableFencedCode(t *testing.T) {
 			t.Fatalf("part %d has %d fence lines, want one balanced block", i+1, fences)
 		}
 		decoded, err := linear.DecodeContent(linear.EncodeContent(part))
-		if err != nil || !linear.ContentEquivalent(part, decoded) {
+		if err != nil || decoded != part {
 			t.Fatalf("part %d does not survive Linear readback: %v", i+1, err)
 		}
 		chunk := strings.TrimPrefix(part, fmt.Sprintf("Full retained result — part %d/%d\n\n", i+1, len(parts)))
