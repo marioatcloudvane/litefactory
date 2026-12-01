@@ -192,7 +192,7 @@ func (r *planGraphRuntime) clearSettledEffect(ctx context.Context, item planbrie
 	})
 }
 
-// ownerEditConflict is the hold a story gets when a write's readback differs
+// ownerEditConflict is the hold a story gets when its stored revision differs
 // from the expected content, on the assumption that the owner edited it.
 const ownerEditConflict = "owner edits conflict with expected content revision"
 

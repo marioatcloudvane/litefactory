@@ -202,7 +202,7 @@ func TestPlanStoryMAR12ConflictReconciliation(t *testing.T) {
 				must(h.DB.RetainPlanStoryAuthority(ctx, a.Parent, r.RequestID, string(authorityRaw)))
 			}
 			if variant != "missing intent" {
-				for _, detail := range []string{"update intent retained; remote API has no atomic compare-and-swap", "content readback differs"} {
+				for _, detail := range []string{"update intent retained; remote API has no atomic compare-and-swap", "ticket: update content: conflict (recorded before #1584)"} {
 					must(h.DB.AppendPlanStoryEffect(ctx, store.PlanStoryEffect{Parent: a.Parent, RequestID: r.RequestID, Phase: "update", Outcome: "uncertain", IssueID: child.ID, IssueNumber: child.Number, Detail: detail}))
 				}
 			}
@@ -275,7 +275,9 @@ func TestPlanStoryMAR12ConflictReconciliation(t *testing.T) {
 			if holds["unrelated-request"] != "unrelated hold" {
 				t.Fatal("unrelated hold changed")
 			}
-			if variant == "confirmed" || variant == "MAR-114" {
+			// The tracker is the source of truth (#1584): a story that carries the
+			// request's markers confirms the write, whatever prose Linear stored.
+			if variant == "confirmed" || variant == "MAR-114" || variant == "prose" || variant == "title" || variant == "ambiguous" {
 				observed, err := bridge.GetIssue(ctx, a.Repo, child.Number)
 				must(err)
 				if draft.Candidate != r.Candidate || draft.IssueID != child.ID || draft.Revision != PlanIssueRevision(observed.Title, observed.Body) || holds[r.RequestID] != "" {
