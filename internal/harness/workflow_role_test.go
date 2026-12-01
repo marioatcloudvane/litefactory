@@ -15,7 +15,8 @@ func TestWorkflowMainRolePreservesPermissionsAcrossLaunchPaths(t *testing.T) {
 		for _, path := range []agent.RunPath{PathCold, PathResume, PathColdAfterResumeRefused} {
 			t.Run(mode+"/"+string(path), func(t *testing.T) {
 				t.Parallel()
-				runner := &Runner{model: "dispatcher-model", tools: []string{"Read"}}
+				runner := &Runner{tools: []string{"Read"}}
+				runner.SetModel("dispatcher-model")
 				req := agent.Request{Mode: mode, Path: path, Delivery: &agent.Delivery{Root: "/retained", Identity: "captured", Roles: []string{"file-only-role"}, MainRole: "file-only-role", MainModel: "worker-model"}}
 				args := runner.args(req)
 				for _, pair := range [][2]string{{"--agent", "litefactory-workflow:file-only-role"}, {"--model", "worker-model"}, {"--tools", "Read"}, {"--plugin-dir", "/retained/plugin"}, {"--append-system-prompt-file", "/retained/bootstrap.md"}} {

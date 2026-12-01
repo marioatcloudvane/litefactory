@@ -498,6 +498,8 @@ type Daemon struct {
 	lock            *Lock
 	now             func() time.Time
 	ticks           <-chan time.Time
+	// reload re-reads config.yaml on SIGHUP or a changed file; nil off.
+	reload *configReload
 	// tick replaces [Daemon.Tick] in the heartbeat loop when set. Only a test
 	// sets it; nil runs the real tick.
 	tick func(context.Context) (TickResult, error)
@@ -983,6 +985,9 @@ func (d *Daemon) Run(ctx context.Context) error {
 		go d.cacheSampler.Run(samplerCtx)
 	}
 
+	if d.reload != nil {
+		d.reload.watchHangup(ctx)
+	}
 	ticks, stop := d.tickSource()
 	defer stop()
 	// A production ticker waits a full interval before its first tick; the
@@ -1112,6 +1117,7 @@ func (d *Daemon) beat(ctx context.Context, source string) bool {
 		return false
 	}
 	d.chatWake()
+	d.reloadConfig(ctx)
 	tick := d.Tick
 	if d.tick != nil {
 		tick = d.tick

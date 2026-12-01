@@ -240,6 +240,7 @@ func Open(ctx context.Context, s Setup) (*Daemon, Startup, error) {
 	if err != nil {
 		return nil, Startup{}, err
 	}
+	reload := newConfigReload(s.Paths, s.Config, runners)
 	providerAlerts := &alerts.Engine{DB: s.DB, Settings: s.Config.EffectiveAlerts()}
 	for kind, runner := range runners {
 		if observed, ok := runner.(interface {
@@ -569,6 +570,7 @@ func Open(ctx context.Context, s Setup) (*Daemon, Startup, error) {
 		CloneGate:  sharedCloneGate,
 		Paths:      s.Paths,
 		Tiers:      copyDeliveryTiers(s.Config.Tiers),
+		LiveTiers:  reload.liveTiers,
 		InstanceID: instanceID,
 		// The sub-issue phase's two dependencies (internal/turn/subissues.go,
 		// closing CR-B-001): the same forge client and the same renderer
@@ -780,6 +782,7 @@ func Open(ctx context.Context, s Setup) (*Daemon, Startup, error) {
 		return nil, Startup{}, errors.Join(err, authorityErr, lock.Close())
 	}
 	daemon.remoteConnector = remoteConnector
+	daemon.reload = reload
 	daemon.prepareIndependentOwnerActions(actionOpts, sharedRedactor)
 	if remoteConnector != nil {
 		if advisoryErr := daemon.prepareTaskDiscussion(ctx, judgeService, reporter, sharedRedactor, s.Now); advisoryErr != nil {

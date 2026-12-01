@@ -135,7 +135,8 @@ printf '%s\n' '{"type":"result","is_error":false}'
 }
 
 func TestNativeRequestThinkingOption(t *testing.T) {
-	runner := &Runner{model: "sonnet", settingsPath: "/private/settings.json"}
+	runner := &Runner{settingsPath: "/private/settings.json"}
+	runner.SetModel("sonnet")
 	args := runner.args(agent.Request{Model: "opus", Thinking: "max"})
 	joined := strings.Join(args, " ")
 	if !strings.Contains(joined, "--model opus") || !strings.Contains(joined, "--effort max") {

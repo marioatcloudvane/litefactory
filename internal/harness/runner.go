@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/cloudvane/litefactory/internal/agent"
@@ -40,7 +41,7 @@ func (r *Runner) Classify(ctx context.Context, req agent.Classification) (agent.
 	}
 	runCtx, cancel := agent.InvocationContext(ctx, r.timeout)
 	defer cancel()
-	args := native.StatelessArguments(r.settingsPath, r.model)
+	args := native.StatelessArguments(r.settingsPath, r.Model())
 	args = append(args, "--setting-sources", "", "--disable-slash-commands", "--agents", "{}")
 	var stdout, stderr bytes.Buffer
 	if err := native.Buffered(runCtx, native.Prepared{Binary: r.binary.Path, Arguments: args, Directory: req.WorkingDirectory, Environment: buildEnv(r.environ, r.forwardEnv, r.claudeConfigDir), Prompt: req.Prompt, Logger: r.logger}, &stdout, &stderr); err != nil {
@@ -83,7 +84,7 @@ func (r *Runner) ProposeSchedule(ctx context.Context, req agent.ScheduleProposal
 	}
 	runCtx, cancel := agent.InvocationContext(ctx, r.timeout)
 	defer cancel()
-	args := native.StatelessArguments(r.settingsPath, r.model)
+	args := native.StatelessArguments(r.settingsPath, r.Model())
 	var stdout, stderr bytes.Buffer
 	if err := native.Buffered(runCtx, native.Prepared{Binary: r.binary.Path, Arguments: args, Directory: r.home, Environment: buildEnv(r.environ, r.forwardEnv, r.claudeConfigDir), Prompt: prompt, Logger: r.logger}, &stdout, &stderr); err != nil {
 		return agent.ScheduleProposal{}, fmt.Errorf("schedule advisor failed: %w: %s", err, excerpt(stderr.String()))
@@ -126,7 +127,7 @@ func (r *Runner) CheckAccess(ctx context.Context, req agent.AccessCheckRequest) 
 	}
 	runCtx, cancel := agent.InvocationContext(ctx, agent.AccessCheckTimeout)
 	defer cancel()
-	args := native.StatelessArguments(r.settingsPath, r.model)
+	args := native.StatelessArguments(r.settingsPath, r.Model())
 	var stdout, stderr bytes.Buffer
 	if err := native.Buffered(runCtx, native.Prepared{Binary: r.binary.Path, Arguments: args, Directory: r.home, Environment: buildEnv(r.environ, r.forwardEnv, r.claudeConfigDir), Prompt: prompt, Logger: r.logger}, &stdout, &stderr); err != nil {
 		return agent.AccessCheckResult{}, fmt.Errorf("access check failed: %w: %s", err, excerpt(stderr.String()))
@@ -142,7 +143,7 @@ func (r *Runner) CheckAccess(ctx context.Context, req agent.AccessCheckRequest) 
 	if err != nil {
 		return agent.AccessCheckResult{}, fmt.Errorf("access check returned invalid answer: %w", err)
 	}
-	result.Model = r.model
+	result.Model = r.Model()
 	if result.Model == "" {
 		result.Model = "claude"
 	}
@@ -176,7 +177,7 @@ func (r *Runner) ProposeConflictResolution(ctx context.Context, req agent.Confli
 	}
 	runCtx, cancel := agent.InvocationContext(ctx, r.timeout)
 	defer cancel()
-	args := native.StatelessArguments(r.settingsPath, r.model)
+	args := native.StatelessArguments(r.settingsPath, r.Model())
 	stdout, stderr := agent.ConflictOutputBuffers()
 	if err := native.Buffered(runCtx, native.Prepared{Binary: r.binary.Path, Arguments: args, Directory: r.home, Environment: buildEnv(r.environ, r.forwardEnv, r.claudeConfigDir), Prompt: prompt, Logger: r.logger}, stdout, stderr); err != nil {
 		return agent.ConflictResolution{}, fmt.Errorf("conflict advisor failed: %w: %s", err, excerpt(stderr.String()))
@@ -291,7 +292,7 @@ type Runner struct {
 	osHome string
 	// model is the --model the top-level session runs on. Sub-agents that name
 	// their own model in their definition are unaffected by it.
-	model       string
+	model       atomic.Pointer[string]
 	autoCompact string
 	timeout     time.Duration
 	forwardEnv  bool
@@ -371,7 +372,7 @@ func New(opts Options) (*Runner, error) {
 		return nil, err
 	}
 
-	return &Runner{instructions: opts.Instructions, paths: opts.Paths, goBuildCaches: caches,
+	r := &Runner{instructions: opts.Instructions, paths: opts.Paths, goBuildCaches: caches,
 		binary:       binary,
 		home:         home,
 		tools:        config.AgentTools(),
@@ -380,7 +381,6 @@ func New(opts Options) (*Runner, error) {
 		claudeConfigDir: claudeConfigDir,
 		osHome:          osHome,
 
-		model:       model,
 		autoCompact: autoCompact,
 		timeout:     time.Duration(opts.Claude.TimeoutSeconds) * time.Second,
 		forwardEnv:  opts.Claude.ForwardAnthropicEnv,
@@ -388,8 +388,22 @@ func New(opts Options) (*Runner, error) {
 		logger:      opts.Logger,
 
 		thinkingLogs: opts.ThinkingLogs,
-	}, nil
+	}
+	r.SetModel(model)
+	return r, nil
 }
+
+// Model is the --model the top-level session launches with now.
+func (r *Runner) Model() string {
+	if m := r.model.Load(); m != nil {
+		return *m
+	}
+	return ""
+}
+
+// SetModel replaces the model later runs launch with; a run already launched
+// keeps its own. A configuration reload reaches the runner through it.
+func (r *Runner) SetModel(model string) { r.model.Store(&model) }
 
 // Binary returns the resolved claude executable, so that startup can log which
 // file it is about to run and whether it was found by searching PATH.
@@ -410,7 +424,7 @@ func (r *Runner) validateRequest(req agent.Request) error {
 		model = req.Delivery.MainModel
 	}
 	if model == "" {
-		model = r.model
+		model = r.Model()
 	}
 	thinking := req.Thinking
 	if thinking == "" && req.Delivery != nil {
@@ -625,7 +639,7 @@ func (r *Runner) args(req agent.Request) []string {
 			allowedTools = append(allowedTools, "mcp__"+mcpServerName+"__"+name)
 		}
 	}
-	model := r.model
+	model := r.Model()
 	if req.Delivery != nil && req.Delivery.MainRole != "" {
 		model = req.Delivery.MainModel
 	}
@@ -651,7 +665,7 @@ func (r *Runner) args(req agent.Request) []string {
 
 // InstructionIdentity invalidates a conversation when operator-owned parent
 // model settings change. Remote team content cannot override this value.
-func (r *Runner) InstructionIdentity() string { return r.model + "/" + r.autoCompact }
+func (r *Runner) InstructionIdentity() string { return r.Model() + "/" + r.autoCompact }
 
 // surface is the --tools list of one run: the request's when it carries one
 // and [config.AgentTools] otherwise. It is shared by argv and native-tool
@@ -775,7 +789,7 @@ func (r *Runner) exec(
 		result.Transient = agent.ProviderCapacity(strings.Join(stream.result.Errors, "\n"))
 		if result.Transient != nil {
 			result.Reason = result.Transient.Cause
-			result.Transient.Model = r.model
+			result.Transient.Model = r.Model()
 			if req.Delivery != nil && req.Delivery.MainRole != "" {
 				result.Transient.Model = req.Delivery.MainModel
 			}

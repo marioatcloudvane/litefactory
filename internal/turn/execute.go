@@ -171,6 +171,9 @@ type Options struct {
 
 	// Tiers is the operator-owned specialist model mapping, never remote content.
 	Tiers config.Tiers
+	// LiveTiers, when set, is read for every graph node in place of Tiers, so a
+	// configuration reload reaches the next node without a restart.
+	LiveTiers func() config.Tiers
 
 	// InstanceID is this daemon's instance id. It is what the per-task lock is
 	// held under, and what tells a reclaimed lock from a live one (AC-3.2).

@@ -9,7 +9,8 @@ import (
 
 func TestResearchMainRoleEveryLaunchPath(t *testing.T) {
 	t.Parallel()
-	runner := &Runner{model: "router-model", tools: []string{"Read"}}
+	runner := &Runner{tools: []string{"Read"}}
+	runner.SetModel("router-model")
 	for _, p := range []agent.RunPath{PathCold, PathResume, PathColdAfterResumeRefused} {
 		req := agent.Request{Path: p, Delivery: &agent.Delivery{Root: "/retained", Identity: "hash", Roles: []string{"research"}, MainRole: "research", MainModel: "node-model"}}
 		args := strings.Join(runner.args(req), " ")
