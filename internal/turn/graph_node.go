@@ -238,9 +238,13 @@ func ExecuteNodeAction(ctx context.Context, opts Options, req GraphNodeRequest) 
 	// mutable configuration maps before passing the value to a handler.
 	handlerOpts := opts
 	handlerOpts.Runners = maps.Clone(opts.Runners)
-	handlerOpts.Tiers.ModelByTier = maps.Clone(opts.Tiers.ModelByTier)
-	for kind, tiers := range handlerOpts.Tiers.ModelByTier {
-		handlerOpts.Tiers.ModelByTier[kind] = maps.Clone(tiers)
+	tiers := opts.Tiers
+	if opts.LiveTiers != nil {
+		tiers = opts.LiveTiers()
+	}
+	handlerOpts.Tiers.ModelByTier = maps.Clone(tiers.ModelByTier)
+	for kind, models := range handlerOpts.Tiers.ModelByTier {
+		handlerOpts.Tiers.ModelByTier[kind] = maps.Clone(models)
 	}
 	activity, dispatchErr := handler.Execute(ctx, handlerOpts, ActivityRequest{
 		Team: req.Profile.Team, Mode: req.Profile.Mode, Workflow: workflow, Node: node.Name, Attrs: node.Attrs,

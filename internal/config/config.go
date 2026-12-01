@@ -118,15 +118,21 @@ type Settings struct {
 	TeamSource string `yaml:"team_source"`
 	// PollIntervalMinutes is the fallback discovery poll interval: how often
 	// the forge is listed when no webhook has asked for it sooner.
-	PollIntervalMinutes int    `yaml:"poll_interval_minutes"`
-	MaxConcurrentRuns   int    `yaml:"max_concurrent_runs"`
-	DefaultBaseBranch   string `yaml:"default_base_branch"`
-	FeaturePrefix       string `yaml:"feature_prefix"`
-	WorktreeRoot        string `yaml:"worktree_root"`
-	WorktreeRetainDays  int    `yaml:"worktree_retain_days"`
-	DeployBackupKeep    int    `yaml:"deploy_backup_keep"`
-	LogRetainDays       int    `yaml:"log_retain_days"`
-	ArchiveRetainDays   int    `yaml:"archive_retain_days"`
+	PollIntervalMinutes int `yaml:"poll_interval_minutes"`
+	// WebhookSweepMinutes replaces PollIntervalMinutes for a repository or
+	// project whose webhook delivered within WebhookHealthyMinutes: the
+	// listing is then only a safety sweep. A value not above the poll interval
+	// turns the webhook-aware cadence off.
+	WebhookSweepMinutes   int    `yaml:"webhook_sweep_minutes"`
+	WebhookHealthyMinutes int    `yaml:"webhook_healthy_minutes"`
+	MaxConcurrentRuns     int    `yaml:"max_concurrent_runs"`
+	DefaultBaseBranch     string `yaml:"default_base_branch"`
+	FeaturePrefix         string `yaml:"feature_prefix"`
+	WorktreeRoot          string `yaml:"worktree_root"`
+	WorktreeRetainDays    int    `yaml:"worktree_retain_days"`
+	DeployBackupKeep      int    `yaml:"deploy_backup_keep"`
+	LogRetainDays         int    `yaml:"log_retain_days"`
+	ArchiveRetainDays     int    `yaml:"archive_retain_days"`
 	// MinFreeDiskGB holds run dispatch and check launches while free disk
 	// space is below this many GiB; 0 disables both guards.
 	MinFreeDiskGB int `yaml:"min_free_disk_gb"`
@@ -391,13 +397,15 @@ func Defaults() Config {
 		Webhook:         Webhook{Listen: DefaultWebhookListen},
 		RemoteConnector: DefaultRemoteConnector(),
 		Settings: Settings{
-			DenyRules:            denypolicy.Catalogue{},
-			WorkerTimeoutSeconds: DefaultWorkerTimeoutSeconds,
-			PollIntervalMinutes:  DefaultPollIntervalMinutes,
-			MaxConcurrentRuns:    DefaultMaxConcurrentRuns,
-			DefaultBaseBranch:    "",
-			FeaturePrefix:        DefaultFeaturePrefix,
-			WorktreeRoot:         "",
+			DenyRules:             denypolicy.Catalogue{},
+			WorkerTimeoutSeconds:  DefaultWorkerTimeoutSeconds,
+			PollIntervalMinutes:   DefaultPollIntervalMinutes,
+			WebhookSweepMinutes:   DefaultWebhookSweepMinutes,
+			WebhookHealthyMinutes: DefaultWebhookHealthyMinutes,
+			MaxConcurrentRuns:     DefaultMaxConcurrentRuns,
+			DefaultBaseBranch:     "",
+			FeaturePrefix:         DefaultFeaturePrefix,
+			WorktreeRoot:          "",
 
 			WorktreeRetainDays:         DefaultWorktreeRetainDays,
 			DeployBackupKeep:           DefaultDeployBackupKeep,
@@ -454,22 +462,30 @@ func DefaultCodex() Codex {
 // Defaults for the keys that have one. They are exported so that tests and
 // `init` output can name the same numbers the code uses.
 const (
-	DefaultPollIntervalMinutes  = 60
-	DefaultMaxConcurrentRuns    = 3
-	DefaultFeaturePrefix        = "lf"
-	DefaultWorktreeRetainDays   = 14
-	DefaultDeployBackupKeep     = 5
-	DefaultLogRetainDays        = 30
-	DefaultArchiveRetainDays    = 30
-	DefaultMinFreeDiskGB        = 2
-	DefaultLogLevel             = "info"
-	DefaultAPIBase              = "https://api.github.com"
-	DefaultClaudeBinary         = "claude"
-	DefaultWorkerTimeoutSeconds = 1800
-	DefaultClaudeTimeoutSeconds = 1800
-	DefaultClaudeAutoCompact    = "100k"
-	DefaultCodexBinary          = "codex"
-	DefaultCodexTimeoutSeconds  = 1800
+	DefaultPollIntervalMinutes = 60
+	// DefaultWebhookSweepMinutes is the safety-sweep listing interval of a
+	// repository whose webhook is healthy: three hours, so a lost delivery
+	// that the delivery-log check could not redeliver still surfaces the same
+	// working session.
+	DefaultWebhookSweepMinutes = 180
+	// DefaultWebhookHealthyMinutes is how recent a delivery must be for the
+	// webhook to count as healthy.
+	DefaultWebhookHealthyMinutes = 360
+	DefaultMaxConcurrentRuns     = 3
+	DefaultFeaturePrefix         = "lf"
+	DefaultWorktreeRetainDays    = 14
+	DefaultDeployBackupKeep      = 5
+	DefaultLogRetainDays         = 30
+	DefaultArchiveRetainDays     = 30
+	DefaultMinFreeDiskGB         = 2
+	DefaultLogLevel              = "info"
+	DefaultAPIBase               = "https://api.github.com"
+	DefaultClaudeBinary          = "claude"
+	DefaultWorkerTimeoutSeconds  = 1800
+	DefaultClaudeTimeoutSeconds  = 1800
+	DefaultClaudeAutoCompact     = "100k"
+	DefaultCodexBinary           = "codex"
+	DefaultCodexTimeoutSeconds   = 1800
 	// DefaultClaudeModel is the balanced Claude entry in the central tier map.
 	DefaultClaudeModel = "sonnet"
 	// DefaultAttachmentMaxImageBytes is 5 MiB, the default per-image size

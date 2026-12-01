@@ -308,7 +308,8 @@ func TestArgs_NilMCPLaunchIsAdditiveOnlyNoop(t *testing.T) {
 func TestArgs_EnabledMCPLaunchLandsBeforeModelOnColdPath(t *testing.T) {
 	t.Parallel()
 	spec := mustSpec(t, "/factory/litefactory", "/private/descriptor.json", "receipts_get")
-	r := &Runner{model: "gpt-test"}
+	r := &Runner{}
+	r.SetModel("gpt-test")
 	req := request(t, agent.PathCold)
 	req.MCPLaunch = spec
 
@@ -337,7 +338,8 @@ func TestArgs_EnabledMCPLaunchLandsBeforeModelOnColdPath(t *testing.T) {
 func TestArgs_EnabledMCPLaunchLandsBeforeResumeSubcommand(t *testing.T) {
 	t.Parallel()
 	spec := mustSpec(t, "/factory/litefactory", "/private/descriptor.json", "receipts_get")
-	r := &Runner{model: "gpt-test"}
+	r := &Runner{}
+	r.SetModel("gpt-test")
 	req := request(t, agent.PathResume)
 	req.Session.Resume = "thread-99"
 	req.MCPLaunch = spec

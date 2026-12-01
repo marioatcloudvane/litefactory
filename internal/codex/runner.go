@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/cloudvane/litefactory/internal/agent"
@@ -50,7 +51,7 @@ type Runner struct {
 	goBuildCaches    config.GoBuildCaches
 	binary           config.Executable
 	home             string
-	model            string
+	model            atomic.Pointer[string]
 	// writable are the operator-configured directories added to the
 	// sandbox alongside the worktree, one --add-dir each. Copied at
 	// construction so a later mutation of the config cannot change what an
@@ -114,13 +115,27 @@ func New(opts Options) (*Runner, error) {
 		return nil, err
 	}
 
-	return &Runner{instructions: opts.Instructions, paths: opts.Paths, goBuildCaches: caches, binary: binary, home: opts.Paths.Home(),
-		model: model, writable: append([]string(nil), opts.Codex.WritableRoots...),
-		network: opts.Codex.NetworkAccess, userConfig: opts.Codex.AllowUserConfig,
+	r := &Runner{instructions: opts.Instructions, paths: opts.Paths, goBuildCaches: caches, binary: binary, home: opts.Paths.Home(),
+		writable: append([]string(nil), opts.Codex.WritableRoots...),
+		network:  opts.Codex.NetworkAccess, userConfig: opts.Codex.AllowUserConfig,
 		timeout: time.Duration(opts.Codex.TimeoutSeconds) * time.Second,
 		environ: append([]string(nil), opts.Environ...), logger: opts.Logger,
-		thinkingLogs: opts.ThinkingLogs}, nil
+		thinkingLogs: opts.ThinkingLogs}
+	r.SetModel(model)
+	return r, nil
 }
+
+// Model is the --model the top-level session launches with now.
+func (r *Runner) Model() string {
+	if m := r.model.Load(); m != nil {
+		return *m
+	}
+	return ""
+}
+
+// SetModel replaces the model later runs launch with; a run already launched
+// keeps its own. A configuration reload reaches the runner through it.
+func (r *Runner) SetModel(model string) { r.model.Store(&model) }
 
 // Binary returns the resolved Codex executable.
 func (r *Runner) Binary() config.Executable { return r.binary }
@@ -140,7 +155,7 @@ func (r *Runner) Classify(ctx context.Context, req agent.Classification) (agent.
 	if err != nil {
 		return "", err
 	}
-	args := native.AdvisoryArguments(r.model, []string{"-c", skills})
+	args := native.AdvisoryArguments(r.Model(), []string{"-c", skills})
 	var stdout, stderr bytes.Buffer
 	if err := native.Buffered(runCtx, r.binary.Path, args, native.Environment(r.environ), req.WorkingDirectory, req.Prompt, &stdout, &stderr); err != nil {
 		return "", fmt.Errorf("mode classifier failed: %w", err)
@@ -166,7 +181,7 @@ func (r *Runner) ProposeSchedule(ctx context.Context, req agent.ScheduleProposal
 	}
 	runCtx, cancel := agent.InvocationContext(ctx, r.timeout)
 	defer cancel()
-	args := native.AdvisoryArguments(r.model, nil)
+	args := native.AdvisoryArguments(r.Model(), nil)
 	var stdout, stderr bytes.Buffer
 	if err := native.Buffered(runCtx, r.binary.Path, args, native.Environment(r.environ), filepath.Dir(r.binary.Path), prompt, &stdout, &stderr); err != nil {
 		return agent.ScheduleProposal{}, fmt.Errorf("schedule advisor failed: %w", err)
@@ -197,7 +212,7 @@ func (r *Runner) CheckAccess(ctx context.Context, req agent.AccessCheckRequest) 
 	}
 	runCtx, cancel := agent.InvocationContext(ctx, agent.AccessCheckTimeout)
 	defer cancel()
-	args := native.AdvisoryArguments(r.model, nil)
+	args := native.AdvisoryArguments(r.Model(), nil)
 	var stdout, stderr bytes.Buffer
 	if err := native.Buffered(runCtx, r.binary.Path, args, native.Environment(r.environ), filepath.Dir(r.binary.Path), prompt, &stdout, &stderr); err != nil {
 		return agent.AccessCheckResult{}, fmt.Errorf("access check failed: %w", err)
@@ -210,7 +225,7 @@ func (r *Runner) CheckAccess(ctx context.Context, req agent.AccessCheckRequest) 
 	if err != nil {
 		return agent.AccessCheckResult{}, fmt.Errorf("access check returned invalid answer: %w", err)
 	}
-	result.Model = r.model
+	result.Model = r.Model()
 	if result.Model == "" {
 		result.Model = "codex"
 	}
@@ -235,7 +250,7 @@ func (r *Runner) ProposeConflictResolution(ctx context.Context, req agent.Confli
 	}
 	runCtx, cancel := agent.InvocationContext(ctx, r.timeout)
 	defer cancel()
-	args := native.AdvisoryArguments(r.model, nil)
+	args := native.AdvisoryArguments(r.Model(), nil)
 	stdout, stderr := agent.ConflictOutputBuffers()
 	if err := native.Buffered(runCtx, r.binary.Path, args, native.Environment(r.environ), filepath.Dir(r.binary.Path), prompt, stdout, stderr); err != nil {
 		return agent.ConflictResolution{}, fmt.Errorf("conflict advisor failed: %w", err)
@@ -430,7 +445,7 @@ func (r *Runner) Run(ctx context.Context, req agent.Request) (result *agent.RunR
 	}
 	started, finished, exitCode := capture.StartedAt, capture.FinishedAt, capture.ExitCode
 	result = &agent.RunResult{ExitCode: exitCode, SessionID: req.Session.Ref, ResumeToken: stream.threadID,
-		LogPath: logPath, Command: append([]string{r.binary.Path}, args...), Model: r.model,
+		LogPath: logPath, Command: append([]string{r.binary.Path}, args...), Model: r.Model(),
 		ResultText: stream.text, IsError: stream.failed, HasResult: stream.completed,
 		Events: stream.events, Malformed: stream.malformed, LongestLine: stream.longest,
 		Stderr: capture.Stderr, StreamError: stream.err, StartedAt: started, FinishedAt: finished,
@@ -447,7 +462,7 @@ func (r *Runner) Run(ctx context.Context, req agent.Request) (result *agent.RunR
 		result.ProviderFailure = stream.providerFailure
 	}
 	if result.Transient != nil {
-		result.Transient.Model = r.model
+		result.Transient.Model = r.Model()
 		if req.Delivery != nil && req.Delivery.MainRole != "" {
 			result.Transient.Model = req.Delivery.MainModel
 		}
@@ -580,7 +595,7 @@ func (r *Runner) args(req agent.Request, sandbox string) ([]string, error) {
 	if req.SubmissionRoot != "" {
 		roots = append(roots, req.SubmissionRoot)
 	}
-	model := r.model
+	model := r.Model()
 	if req.Delivery != nil && req.Delivery.MainRole != "" {
 		model = req.Delivery.MainModel
 	}
@@ -630,7 +645,7 @@ func (r *Runner) reasoningSummary() string {
 }
 
 // InstructionIdentity is part of the retained effective bundle identity.
-func (r *Runner) InstructionIdentity() string { return r.model }
+func (r *Runner) InstructionIdentity() string { return r.Model() }
 
 type streamState struct {
 	threadID, text, failureDetail  string

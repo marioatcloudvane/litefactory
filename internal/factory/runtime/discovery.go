@@ -19,12 +19,25 @@ import (
 //     finished since;
 //   - one interval has passed since its last finished listing.
 //
-// Webhook deliveries never move a repository's due time.
+// The interval depends on the repository's webhook. While a webhook delivery
+// arrived within the healthy window, webhooks are the fast path and the
+// listing is only a safety sweep: the longer sweep interval applies. A
+// repository with no recent delivery (no webhook, a broken one, or simply a
+// quiet repository) keeps the ordinary interval. Tasks that still owe a look
+// are not listed at all: they carry sessions.needs_poll and the heartbeat
+// visits them from the store, whatever this schedule says.
+//
+// Webhook deliveries never bring a repository's listing forward.
 //
 // State is in memory only: a restarted daemon lists every repository on its
 // first heartbeat, which is what an unknown repository does.
 type DiscoverySchedule struct {
 	interval time.Duration
+	// sweep is the listing interval while the webhook is healthy; it only
+	// applies when it is longer than interval.
+	sweep time.Duration
+	// healthy is how recent a webhook delivery must be for sweep to apply.
+	healthy time.Duration
 
 	mu       sync.Mutex
 	repos    map[int64]*repoSchedule
@@ -63,8 +76,33 @@ func (s *DiscoverySchedule) state(repo int64) *repoSchedule {
 	return r
 }
 
-func (r *repoSchedule) anchor() time.Time {
-	return r.lastListing
+// SetIntervals replaces the listing cadence: interval without a healthy
+// webhook, sweep while one delivered within healthy. A sweep that is not
+// longer than interval, or a zero healthy window, turns the webhook-aware
+// cadence off. It is how a configuration reload reaches a running schedule.
+func (s *DiscoverySchedule) SetIntervals(interval, sweep, healthy time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.interval, s.sweep, s.healthy = interval, sweep, healthy
+}
+
+// nextDue is when a started repository's listing falls due: one interval after
+// its last listing, or one sweep after it while the webhook stays healthy. A
+// webhook that goes quiet before the sweep ends brings the listing back to the
+// ordinary interval at the moment it stops counting as healthy.
+func (s *DiscoverySchedule) nextDue(r *repoSchedule) time.Time {
+	base := r.lastListing.Add(s.interval)
+	if s.sweep <= s.interval || s.healthy <= 0 || r.lastWebhook.IsZero() {
+		return base
+	}
+	stale := r.lastWebhook.Add(s.healthy)
+	if !stale.After(base) {
+		return base
+	}
+	if sweep := r.lastListing.Add(s.sweep); sweep.Before(stale) {
+		return sweep
+	}
+	return stale
 }
 
 // Due reports whether repo's listing should run at now.
@@ -75,7 +113,7 @@ func (s *DiscoverySchedule) Due(repo int64, now time.Time) bool {
 	if r == nil || !r.started || r.owed || r.forced < s.forceGen {
 		return true
 	}
-	return !now.Before(r.anchor().Add(s.interval))
+	return !now.Before(s.nextDue(r))
 }
 
 // ListingFinished records that repo's listing completed at at. The owed flag and
@@ -180,7 +218,7 @@ func (s *DiscoverySchedule) Snapshot(repo int64) (contracts.RepoSchedule, bool) 
 	}
 	snap := contracts.RepoSchedule{LastListing: r.lastListing, LastWebhook: r.lastWebhook, Owed: r.owed}
 	if r.started {
-		snap.NextDue = r.anchor().Add(s.interval)
+		snap.NextDue = s.nextDue(r)
 	}
 	return snap, true
 }
@@ -195,5 +233,20 @@ func (s *DiscoverySchedule) ForceDue() {
 	s.forceGen++
 }
 
-// Interval is the configured listing cadence; it is immutable after construction.
-func (s *DiscoverySchedule) Interval() time.Duration { return s.interval }
+// Sweep is the listing cadence while a webhook is healthy; it equals
+// [DiscoverySchedule.Interval] when the webhook-aware cadence is off.
+func (s *DiscoverySchedule) Sweep() time.Duration {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.sweep <= s.interval || s.healthy <= 0 {
+		return s.interval
+	}
+	return s.sweep
+}
+
+// Interval is the configured listing cadence without a healthy webhook.
+func (s *DiscoverySchedule) Interval() time.Duration {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.interval
+}
