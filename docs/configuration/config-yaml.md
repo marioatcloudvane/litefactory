@@ -124,6 +124,7 @@ If the `chat.discord` mapping is present, all of its keys are checked, even with
 | `settings.deploy_backup_keep` | integer | `5` | 1 to 100 | Newest pre-deploy database backups the daily cleanup keeps. |
 | `settings.log_retain_days` | integer | `30` | 1 to 3650 | Days rotated global log files are kept before daily deletion. |
 | `settings.archive_retain_days` | integer | `30` | 1 to 3650 | Days archive files and the run logs they cover are kept before daily deletion. |
+| `settings.payload_retain_days` | integer | `30` | 1 to 3650 | Days after a closed, retired task's last run before the daily pass thins its judge evidence and Validate waiver evidence copies to small summaries (the rows stay). |
 | `settings.min_free_disk_gb` | integer | `2` | 0 to 10000 | Runs and check commands wait while free disk is below this many GiB (1 GiB = 2³⁰ bytes). Equality permits work; `0` turns the guard off. |
 | `settings.go_build_cache_path` | string | empty | absolute dedicated directory, or empty | Main Go build cache. Empty uses `<canonical LF_HOME>-go-cache/go-build`; reviewers keep the existing `<LF_HOME>-review-cache/go-build`. |
 | `settings.log_level` | string | `info` | `debug`, `info`, `warn`, `error` (case does not matter) | Log detail. `--level` on `daemon run` or `daemon start` overrides it for that run. |
