@@ -307,7 +307,7 @@ func (h ImplementMergeActivity) findMergedNote(ctx context.Context, a ImplementA
 // postMergedNote posts the visible note on the story.
 func (h ImplementMergeActivity) postMergedNote(ctx context.Context, a ImplementAuthority, story ImplementStory, repo github.Repo, commit string) error {
 	text := report.StoryMergedMarker(a.Parent, story.Key, commit) + "\n\n" +
-		fmt.Sprintf("This story was merged into `%s` as commit `%s`.", a.IntegrationBranch, commit)
+		fmt.Sprintf("This story was merged into `%s` as commit `%s`.", a.IntegrationBranch, report.ShortCommit(commit))
 	body, err := h.b.Redactor.Apply(ctx, text, github.CommentSizeLimit)
 	if err != nil {
 		return fmt.Errorf("render merge note: %w", err)
