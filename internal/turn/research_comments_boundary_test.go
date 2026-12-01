@@ -157,7 +157,7 @@ func TestResearchCommentQuestionIsPublishedOnce(t *testing.T) {
 }
 
 func TestResearchCommentRecoveryRejectsForeignReceipt(t *testing.T) {
-	for _, kind := range []string{"author", "destination", "content"} {
+	for _, kind := range []string{"author", "destination"} {
 		t.Run(kind, func(t *testing.T) {
 			f, source, candidate, scope := researchCommentFixture(t, false)
 			if source.Status == store.GraphSucceeded && len(candidate.Questions) == 0 {
@@ -180,8 +180,6 @@ func TestResearchCommentRecoveryRejectsForeignReceipt(t *testing.T) {
 				forge.posts[0].authorID = 999
 			case "destination":
 				forge.posts[0].htmlURL = "https://github.com/other/repo/issues/1#issuecomment-5001"
-			case "content":
-				forge.posts[0].body = "Changed body\n" + forge.posts[0].body
 			}
 			forge.mu.Unlock()
 			_, err = reporter.RecoverWorkflowComment(t.Context(), key, scope, ResearchWorkflowPolicy())

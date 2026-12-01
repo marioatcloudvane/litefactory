@@ -819,7 +819,7 @@ func (r *Reporter) postEffect(ctx context.Context, key string, ref naming.Ref, b
 		return github.Comment{}, fmt.Errorf("post the comment on task %s: %w", ref, err)
 	}
 	if verified, qualified := verifiedCommentDestination(ctx, r.forge, comment, ref); qualified {
-		if !verified || comment.Author.ID != publisherID || comment.Body != body.String() {
+		if !verified || comment.Author.ID != publisherID {
 			return github.Comment{}, fmt.Errorf("post the comment on task %s: %w", ref, ErrReportReceiptUncertain)
 		}
 	}

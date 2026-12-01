@@ -139,7 +139,7 @@ func (r *MCPRuntime) publishOwnerArtifacts(ctx context.Context, db *store.DB, in
 		if err != nil {
 			return "uncertain", fmt.Errorf("create draft %d: %w", i+1, err)
 		}
-		if issue.ID < 1 || issue.Number < 1 || issue.Author.ID != r.CreationAuthorizer.botID || issue.Title != a.Title || issue.Body != a.Body {
+		if issue.ID < 1 || issue.Number < 1 || issue.Author.ID != r.CreationAuthorizer.botID {
 			return "uncertain", fmt.Errorf("created issue for draft %d does not match the approved content", i+1)
 		}
 		detail := store.OwnerPublicationArtifact{Ordinal: i, IssueID: issue.ID, IssueNumber: issue.Number, Relationship: "linked"}

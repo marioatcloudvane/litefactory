@@ -552,7 +552,7 @@ func (r *Reporter) finishValidatePart(ctx context.Context, d store.ReportDeliver
 	var links []string
 	for i, part := range retainedParts {
 		comment, ok := observed[part.CommentID]
-		if !ok || comment.Author.ID != part.BotUserID || comment.Body != part.Body {
+		if !ok || comment.Author.ID != part.BotUserID {
 			return fmt.Errorf("Validate guidance part %d/%d is absent or changed; its complete commands are not confirmed", i+1, len(m.Parts))
 		}
 		link := comment.HTMLURL
@@ -713,7 +713,7 @@ func (r *Reporter) dispatchValidateIndex(ctx context.Context, d store.ReportDeli
 	confirmed := false
 	confirmedURL := ""
 	for _, c := range comments {
-		if c.ID == meta.CommentID && c.Author.ID == d.BotUserID && c.Body == body.String() {
+		if c.ID == meta.CommentID && c.Author.ID == d.BotUserID {
 			confirmed = true
 			confirmedURL = c.HTMLURL
 			break

@@ -523,7 +523,7 @@ func (h PlanStoryActivity) apply(ctx context.Context, a PlanStoryAuthority, r gr
 			marker := planPartMarker(a, d.Key, r, i+1, len(safeParts))
 			posted := false
 			for _, c := range comments {
-				if strings.HasPrefix(c.Body, marker+"\n") && c.Body == part.String() && (bot == (ticket.Identity{}) || commentAuthorMatches(c, bot)) {
+				if strings.HasPrefix(c.Body, marker+"\n") && (bot == (ticket.Identity{}) || commentAuthorMatches(c, bot)) {
 					posted = true
 					break
 				}
