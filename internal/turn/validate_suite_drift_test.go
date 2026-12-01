@@ -9,7 +9,6 @@ import (
 
 	"github.com/cloudvane/litefactory/internal/bugchecks"
 	"github.com/cloudvane/litefactory/internal/config"
-	"github.com/cloudvane/litefactory/internal/coverage"
 	"github.com/cloudvane/litefactory/internal/git"
 	"github.com/cloudvane/litefactory/internal/gittest"
 	"github.com/cloudvane/litefactory/internal/store"
@@ -58,31 +57,6 @@ func TestValidateSuiteDriftNamesChangedPaths(t *testing.T) {
 	f.b.Run = writesReport(t, f.b.Run)
 	res, out, err := f.exec(31)
 	if err != nil || res.Outcome != store.SuiteBlocked {
-		t.Fatalf("got %q %+v %v", res.Outcome, out, err)
-	}
-	if !strings.Contains(out.Reason, "settings-groups.xml") {
-		t.Fatalf("drift reason does not name the written path: %q", out.Reason)
-	}
-	t.Log(out.Reason)
-}
-
-func TestValidateCoverageDriftNamesChangedPaths(t *testing.T) {
-	b, scratch := coverageGuardFixture(t)
-	repo, commit := driftRepo(t, string(scratch.recipe))
-	if commit == "" {
-		t.Fatal("no commit")
-	}
-	b.Repo = repo
-	request, err := b.DB.EnsureValidationRequest(t.Context(), store.ValidationRequest{Lineage: "drift", SourceKey: "request", Policy: "full", Commit: commit})
-	if err != nil {
-		t.Fatal(err)
-	}
-	b.Bind = func(context.Context, Options, ActivityRequest) (ValidateSuiteAuthority, error) {
-		return ValidateSuiteAuthority{Commit: commit, RequestID: request.ID, Lineage: "drift", Policy: "full", AssessmentVersion: coverage.Version}, nil
-	}
-	b.Run = writesReport(t, b.Run)
-	res, out, err := guardExecute(t, b, 731)
-	if err != nil || res.Outcome != "blocked" {
 		t.Fatalf("got %q %+v %v", res.Outcome, out, err)
 	}
 	if !strings.Contains(out.Reason, "settings-groups.xml") {

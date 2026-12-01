@@ -156,7 +156,7 @@ func TestOwnerReturnPassingSharedWorkMainPath(t *testing.T) {
 	mustProgress(t, err)
 	f.toOwner()
 	next := f.state()
-	if next.Commit != head || !next.Ready || f.nextReply != previousReplies {
+	if next.Commit != head || !next.Green || f.nextReply != previousReplies {
 		t.Fatalf("next Validate did not assess changed head without another owner command: %+v", next)
 	}
 }

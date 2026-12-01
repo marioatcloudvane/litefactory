@@ -98,10 +98,10 @@ func TestValidateShipSeparatesUnfinishedTicketDecisions(t *testing.T) {
 		finding ValidateFinding
 		want    bool
 	}{
-		{"open acceptance", ValidateFinding{State: findingAwaitingCheck}, true},
-		{"optional choice", ValidateFinding{Optional: true, State: findingOpen}, true},
-		{"choice already recorded", ValidateFinding{Optional: true, State: findingOpen, Choice: &store.ValidateChoice{Choice: store.ChoiceDefer}}, false},
-		{"settled", ValidateFinding{State: "passed"}, false},
+		{"open acceptance", ValidateFinding{Criterion: true, State: findingAwaitingCheck}, true},
+		{"owner passed", ValidateFinding{Criterion: true, State: findingOwnerPassed}, false},
+		{"satisfied", ValidateFinding{Criterion: true, State: findingSatisfied}, false},
+		{"code review", ValidateFinding{State: findingOpen}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := validateShipSettlesTicketDecisions(ValidateState{Findings: []ValidateFinding{tc.finding}}); got != tc.want {

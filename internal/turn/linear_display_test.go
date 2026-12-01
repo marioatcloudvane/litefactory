@@ -118,12 +118,6 @@ func TestLinearWorkflowDisplay(t *testing.T) {
 	// Hidden marker deliberately retains the internal task identity.
 	_, visible, _ := strings.Cut(text, "-->\n")
 	assertLinearDisplay(t, visible, cd.Link(), "#comment-observed")
-	target := ValidateDeliveryTarget{Task: ref, Parent: ValidateIssueRef{Number: linearParentSlot, Display: pd}, Stories: []ValidateIssueRef{{Number: linearChildSlot, Key: "story-001", Title: "Invoices", Display: cd}}}
-	rows := validateStoryRows(ValidateState{Stories: []ValidateJoinedStory{{Story: "story-001"}}}, &target)
-	if len(rows) != 1 {
-		t.Fatal(rows)
-	}
-	assertLinearDisplay(t, rows[0].story, cd.Link())
 	binding := GraphDeliveryBinding{IssueNumber: linearParentSlot, IssueReference: pd.Link()}
 	assertLinearDisplay(t, binding.displayReference(), pd.Link())
 	redactor := redact.New(redact.Options{Environ: []string{}})
@@ -132,12 +126,6 @@ func TestLinearWorkflowDisplay(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertLinearDisplay(t, bugBody.String(), pd.Link())
-	remote := validateRemote{target: target, b: ValidateFlowBindings{Delivery: ValidateDelivery{Redactor: redactor}}}
-	_, validateBody, err := remote.issueContent(t.Context(), ValidateFinding{ID: "finding-1", Story: "story-001", Name: "Invoices"}, "<!-- fixture -->")
-	if err != nil {
-		t.Fatal(err)
-	}
-	assertLinearDisplay(t, validateBody.String(), pd.Link(), "Follow-up bug from Validate")
 }
 
 func TestGitHubDisplayCompatibility(t *testing.T) {

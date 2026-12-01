@@ -396,34 +396,6 @@ func TestLinearMatrixParkAndValidateText(t *testing.T) {
 		// The parked line of Validate's Implement guidance.
 		lmAssertInert(t, "validate parked line", implementInline(true, in), in)
 
-		st := ValidateState{Revision: "r1", Commit: strings.Repeat("c", 40)}
-		st.Findings = []ValidateFinding{{ID: "story-002:F-001", Story: "story-002", Name: "F-001", Role: "code", Status: "fail", Summary: in, State: findingOpen, Blocking: true}}
-		items := validateDecisionItemsFor(true, st)
-		if len(items) != 1 {
-			t.Fatalf("decision items %q", items)
-		}
-		head, _, _ := strings.Cut(items[0], "\n")
-		_, summary, _ := strings.Cut(head, "`**: ")
-		lmAssertInert(t, "validate decision item", summary, in)
-		if github := validateDecisionItemsFor(false, st); strings.Join(github, "") != strings.Join(validateDecisionItems(st), "") || !strings.Contains(github[0], legacyEscapeImplementText(in)) {
-			t.Errorf("GitHub decision item changed for %q", in)
-		}
-
-		comment := renderValidateStoryCommentFor(true, st, ValidateIssueRef{Key: "story-002"}, 60, lmFactoryLink)
-		if strings.Contains(comment, "&#") {
-			t.Errorf("validate story comment contains entities:\n%s", comment)
-		}
-		for _, line := range strings.Split(comment, "\n") {
-			if _, reason, ok := strings.Cut(line, "`F-001` failed: "); ok {
-				lmAssertInert(t, "validate story blocker", strings.TrimSuffix(reason, " It clears only on a new tested snapshot."), in)
-			}
-		}
-		if !strings.Contains(lmRead(comment).plain, strings.Join(strings.Fields(in), " ")) {
-			t.Errorf("validate story comment lost %q", in)
-		}
-		if renderValidateStoryCommentFor(false, st, ValidateIssueRef{Key: "story-002"}, 60) != renderValidateStoryComment(st, ValidateIssueRef{Key: "story-002"}, 60) {
-			t.Errorf("GitHub story comment changed for %q", in)
-		}
 	}
 	if !strings.Contains(implementInline(true, "Fix story-001: done."), "story-001: done.") {
 		t.Error("Linear inline text writes entities for ordinary punctuation")
@@ -468,53 +440,6 @@ func TestLinearMatrixPlanAndValidateTables(t *testing.T) {
 	check("plan summary", planSummaryTextFor(true, summary), 4, 1, 4)
 	if planSummaryTextFor(false, summary) != planSummaryText(summary) || !strings.Contains(planSummaryText(summary), "| "+legacyPlanTableCell(lmMatrix[3])+" |") {
 		t.Errorf("GitHub plan summary changed")
-	}
-
-	target := &ValidateDeliveryTarget{Task: linearRef, Parent: ValidateIssueRef{Number: 60}}
-	st := ValidateState{Revision: "r1", Commit: strings.Repeat("c", 40), Assessed: true}
-	st.Suite.Outcome = store.SuitePassed
-	for i, in := range lmMatrix {
-		key := fmt.Sprintf("story-%03d", i+1)
-		st.Stories = append(st.Stories, ValidateJoinedStory{Story: key})
-		st.Findings = append(st.Findings, ValidateFinding{ID: key + ":F-001", Story: key, Name: "F-001", Role: "code", Status: "fail", Summary: in, State: findingAwaitingCheck, Criterion: true, Blocking: true})
-		target.Stories = append(target.Stories, ValidateIssueRef{Key: key, Title: in, Number: 62, Display: ticketDisplay{Label: "MAR-62", URL: "https://linear.app/cloudvane/issue/MAR-62"}})
-	}
-	body := renderValidateReport(st, target, "")
-	if strings.Contains(body, "&#") {
-		t.Errorf("validate report contains entities")
-	}
-	var table []lmScan
-	for _, line := range strings.Split(body, "\n") {
-		if strings.HasPrefix(line, "| ") && strings.Contains(line, "story-") {
-			s := lmRead(line)
-			if len(s.cells)-2 != 5 {
-				t.Errorf("validate row has %d cells: %q", len(s.cells)-2, line)
-			}
-			table = append(table, s)
-		}
-	}
-	if len(table) != len(lmMatrix) {
-		t.Fatalf("validate report has %d story rows, want %d:\n%s", len(table), len(lmMatrix), body)
-	}
-	for i, row := range table {
-		cell := strings.TrimSpace(row.cells[1])
-		suffix := " (" + lmFactoryLink + ")"
-		if !strings.HasSuffix(cell, suffix) || !strings.HasSuffix(strings.TrimSpace(row.cells[5]), " on "+lmFactoryLink) {
-			t.Errorf("validate row %d loses its ticket links: %q / %q", i, cell, row.cells[5])
-		}
-		_, untrusted, _ := strings.Cut(strings.TrimSuffix(cell, suffix), " ")
-		lmAssertInert(t, fmt.Sprintf("validate story cell %d", i), untrusted, fmt.Sprintf("story-%03d %s", i+1, lmMatrix[i]))
-	}
-	githubTarget := *target
-	githubTarget.Task = githubRef
-	for i := range githubTarget.Stories {
-		githubTarget.Stories[i].Display = ticketDisplay{Label: "#62"}
-	}
-	github := renderValidateReport(st, &githubTarget, "")
-	for i, in := range lmMatrix {
-		if want := legacyPlanTableCell(fmt.Sprintf("story-%03d %s (#62)", i+1, in)); !strings.Contains(github, want) {
-			t.Errorf("GitHub validate report lost legacy story cell %q", want)
-		}
 	}
 }
 

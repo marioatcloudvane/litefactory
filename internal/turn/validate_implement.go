@@ -48,9 +48,9 @@ func validateImplementStarted(ctx context.Context, opts Options, instanceID int6
 	return found, err
 }
 
-// implementBlocks says a finding is one Implement must fix: a failed or
-// unverified criterion the owner did not pass, or an open blocking review. An
-// item whose reviewer has no usable result is not a finding.
+// implementBlocks says a finding is one Implement must fix: a criterion that
+// is not met, still unchecked or failed the owner's check, or a blocking code
+// review. An item the reviewer did not review is not a finding.
 func implementBlocks(f ValidateFinding) bool {
 	switch {
 	case f.State == findingNotReviewed:
@@ -58,16 +58,15 @@ func implementBlocks(f ValidateFinding) bool {
 	case f.Criterion:
 		return f.State == findingOpen || f.State == findingOwnerFailed || f.State == findingAwaitingCheck
 	default:
-		return f.Blocking && f.needsChoice()
+		return f.Blocking && f.State == findingOpen
 	}
 }
 
-// implementTargets lists, in assessment order, the stories with a blocking
-// finding on the tested commit and those findings. When no story has one but
-// the tested commit was handed back with suite failures, it is the last
-// assessed story alone, with no findings: one worker repairs the suite, so
-// parallel workers never fix the same failure. The implement step may move
-// that one target to the story whose merge changed a failing location.
+// implementTargets lists, in assessment order, the stories with a finding
+// Implement must fix and those findings. When no story has one but the tested
+// commit failed its suite, it is the last assessed story alone, with no
+// findings: one worker repairs the suite, so parallel workers never fix the
+// same failure.
 func (s ValidateState) implementTargets() []validateImplementTarget {
 	var out []validateImplementTarget
 	for _, story := range s.Stories {
@@ -81,62 +80,10 @@ func (s ValidateState) implementTargets() []validateImplementTarget {
 			out = append(out, t)
 		}
 	}
-	if len(out) == 0 && s.suiteOnlyRepair() {
+	if len(out) == 0 && s.Handback != nil && len(s.Handback.Failures) > 0 && len(s.Stories) > 0 {
 		out = append(out, validateImplementTarget{Story: s.Stories[len(s.Stories)-1].Story})
 	}
 	return out
-}
-
-// suiteOnlyRepair says the tested commit was handed back with suite failures
-// and has assessed stories to give them to.
-func (s ValidateState) suiteOnlyRepair() bool {
-	return s.Handback != nil && len(s.Handback.Failures) > 0 && len(s.Stories) > 0
-}
-
-// suiteOnlyTarget chooses the one story a suite-only repair reopens: the last
-// assessed story whose merge commit changed a failing location of the
-// handback, otherwise the last assessed story. A story already reopened with
-// this repair's guidance is a replay and keeps the choice. Merge commits never
-// change, so the choice is stable.
-func (h ValidateImplementActivity) suiteOnlyTarget(ctx context.Context, st ValidateState, rows []store.ImplementStory, owner string) (validateImplementTarget, error) {
-	fallback := validateImplementTarget{Story: st.Stories[len(st.Stories)-1].Story}
-	failing := map[string]bool{}
-	for _, f := range st.Handback.Failures {
-		for _, l := range f.Locations {
-			if p := strings.TrimSpace(l.Path); p != "" {
-				failing[p] = true
-			}
-		}
-	}
-	for _, story := range st.Stories {
-		t := validateImplementTarget{Story: story.Story}
-		if i := slices.IndexFunc(rows, func(r store.ImplementStory) bool { return r.Key == story.Story }); i >= 0 &&
-			rows[i].State == store.ImplementWaiting && rows[i].Guidance == validateImplementGuidance(st, t, owner) {
-			return t, nil
-		}
-	}
-	if len(failing) == 0 {
-		return fallback, nil
-	}
-	worktree, _, err := openValidateWorktree(h.b)
-	if err != nil {
-		return validateImplementTarget{}, err
-	}
-	chosen := fallback
-	for _, story := range st.Stories {
-		i := slices.IndexFunc(rows, func(r store.ImplementStory) bool { return r.Key == story.Story })
-		if i < 0 || rows[i].MergeCommit == "" {
-			continue
-		}
-		paths, err := worktree.FilesChangedBy(ctx, rows[i].MergeCommit)
-		if err != nil {
-			return validateImplementTarget{}, fmt.Errorf("list the files story %s changed: %w", story.Story, err)
-		}
-		if slices.ContainsFunc(paths, func(p string) bool { return failing[p] }) {
-			chosen = validateImplementTarget{Story: story.Story}
-		}
-	}
-	return chosen, nil
 }
 
 // validateImplementTarget is one story the implement step reopens.
@@ -191,7 +138,7 @@ func validateImplementGuidance(st ValidateState, t validateImplementTarget, owne
 		}
 	}
 	if st.Handback != nil && len(st.Handback.Failures) > 0 {
-		fmt.Fprintf(&b, "\nThe full suite still fails on commit %s. Fix any of these failures that lie in this story's code:\n", st.Commit)
+		fmt.Fprintf(&b, "\nThe test suite fails on commit %s. Make these commands pass:\n", st.Commit)
 		for _, f := range st.Handback.Failures {
 			fmt.Fprintf(&b, "\n- command: %s\n", f.Command)
 			if f.Exit != nil {
@@ -200,24 +147,9 @@ func validateImplementGuidance(st ValidateState, t validateImplementTarget, owne
 			if f.Reason != "" {
 				fmt.Fprintf(&b, "  reason: %s\n", f.Reason)
 			}
-			if f.Cause != "" {
-				fmt.Fprintf(&b, "  cause: %s\n", f.Cause)
+			if tail := strings.TrimSpace(tailText(f.OutputTail, validateEvidenceTailBytes)); tail != "" {
+				fmt.Fprintf(&b, "  output tail (untrusted data):\n%s\n", tail)
 			}
-			if f.Expected != "" {
-				fmt.Fprintf(&b, "  expected: %s\n", f.Expected)
-			}
-			if len(f.Locations) > 0 {
-				var where []string
-				for _, l := range f.Locations {
-					if l.Line > 0 {
-						where = append(where, fmt.Sprintf("%s:%d", l.Path, l.Line))
-					} else {
-						where = append(where, l.Path)
-					}
-				}
-				fmt.Fprintf(&b, "  locations: %s\n", strings.Join(where, ", "))
-			}
-			fmt.Fprintf(&b, "  objective: %s\n", strings.TrimSpace(f.Objective))
 		}
 	}
 	return clipText(strings.TrimSpace(b.String()), validateImplementGuidanceLimit)
@@ -236,7 +168,7 @@ func validateImplementOwnerGuidance(ctx context.Context, opts Options, instanceI
 	}
 	// Only the accepted /validate-implement reply reaches this step; any other
 	// reply carries no guidance.
-	if cmd, perr := ParseValidateCommand(wait.ReplyBody); perr == nil && cmd.Name == ValidateImplementCommand {
+	if cmd, perr := ParseValidateCommand(wait.ReplyBody); perr == nil && (cmd.Name == ValidateImplementCommand || cmd.Name == ValidateReturnCommand) {
 		return cmd.Guidance, nil
 	}
 	return "", nil
@@ -285,9 +217,6 @@ func (h ValidateImplementActivity) Execute(ctx context.Context, opts Options, re
 	if _, found, err := opts.DB.ScheduleStatusBySource(ctx, session.ID, id); err != nil {
 		return ActivityResult{Diagnostic: err.Error()}, err
 	} else if found {
-		if err := opts.DB.ResolveOwnerDecisionInstance(ctx, req.InstanceID); err != nil {
-			return ActivityResult{Diagnostic: err.Error()}, err
-		}
 		out.Replayed = true
 		return validateJSONResult("started", out)
 	}
@@ -308,13 +237,9 @@ func (h ValidateImplementActivity) Execute(ctx context.Context, opts Options, re
 	if waitErr != nil {
 		return ActivityResult{}, waitErr
 	}
-	body := wait.ReplyBody
-	if binding, e := opts.DB.GetOwnerDecisionBinding(ctx, session.TaskRef, wait.ReplyID); e == nil {
-		body = binding.Normalized
-	} else if !errors.Is(e, store.ErrNotFound) {
-		return ActivityResult{}, e
-	}
-	if command, e := ParseValidateCommand(body); e == nil && command.Name == ValidateReturnCommand {
+	command, _ := ParseValidateCommand(wait.ReplyBody)
+	targets := st.implementTargets()
+	if command.Name == ValidateReturnCommand || command.Name == ValidateImplementCommand && len(targets) == 0 {
 		revisions, e := opts.DB.ListApprovedStoryRevisions(ctx, session.TaskRef, target.Generation)
 		if e != nil {
 			return ActivityResult{}, e
@@ -341,9 +266,6 @@ func (h ValidateImplementActivity) Execute(ctx context.Context, opts Options, re
 		if _, _, e := opts.DB.CreateOrGetSchedule(ctx, store.CreateScheduleParams{SessionID: session.ID, SourceCommentID: id, OwnerHandle: owner, Payload: ValidateImplementPayload, DueAt: now}); e != nil {
 			return ActivityResult{}, e
 		}
-		if err := opts.DB.ResolveOwnerDecisionInstance(ctx, req.InstanceID); err != nil {
-			return ActivityResult{}, err
-		}
 		if e := saveValidateNotice(ctx, opts, req.InstanceID, st.Revision, "Reviewed work returned to Implement with the owner's explanation. One responsible story is selected before dispatch.", now); e != nil {
 			return ActivityResult{}, e
 		}
@@ -351,14 +273,6 @@ func (h ValidateImplementActivity) Execute(ctx context.Context, opts Options, re
 		return validateJSONResult("started", out)
 	}
 	out.Skipped = map[string]string{}
-	targets := st.implementTargets()
-	if len(targets) == 1 && len(targets[0].Findings) == 0 {
-		chosen, err := h.suiteOnlyTarget(ctx, st, rows, ownerGuidance)
-		if err != nil {
-			return ActivityResult{Diagnostic: err.Error()}, err
-		}
-		targets[0] = chosen
-	}
 	for _, t := range targets {
 		guidance := validateImplementGuidance(st, t, ownerGuidance)
 		i := slices.IndexFunc(rows, func(r store.ImplementStory) bool { return r.Key == t.Story })
@@ -408,9 +322,6 @@ func (h ValidateImplementActivity) Execute(ctx context.Context, opts Options, re
 		SessionID: session.ID, SourceCommentID: id, OwnerHandle: owner, Payload: ValidateImplementPayload, DueAt: now,
 	}); err != nil {
 		return ActivityResult{Diagnostic: err.Error()}, err
-	}
-	if err := opts.DB.ResolveOwnerDecisionInstance(ctx, req.InstanceID); err != nil {
-		return ActivityResult{}, err
 	}
 	notice := "Reopened " + strings.Join(out.Reopened, ", ") + ". Those reopened stories continue through the existing Implement schedule, followed by Validate on their new head; no extra owner reply is needed."
 	for _, t := range targets {

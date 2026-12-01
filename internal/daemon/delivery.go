@@ -42,9 +42,6 @@ func (d *Daemon) handleDelivery(ctx context.Context, t *task, c github.Comment, 
 }
 
 func isCodeAuthorityBody(body string) bool {
-	if c, err := turn.ParseValidateCommand(body); err == nil && c.Name == turn.ValidateRepairCommand {
-		return c.RepairAction == "accept"
-	}
 	return isCodeAuthorityControl(turn.ParseCommand(body).Name)
 }
 

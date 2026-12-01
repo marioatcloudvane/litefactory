@@ -57,7 +57,7 @@ func newRetainedFixture(t *testing.T, mode string) *retainedFixture {
 		f.policy, f.result = ImplementWorkflowPolicy(), retainedImplementResult
 	case "validate":
 		o.Resolve = func(context.Context) (ar.Context, error) {
-			return ar.Context{SchemaVersion: 1, WorkflowVersion: 2, Mode: "validate", RepairRole: true, WriteAccess: true}, nil
+			return ar.Context{SchemaVersion: 1, WorkflowVersion: 2, Mode: "validate"}, nil
 		}
 		f.policy, f.result = ValidateWorkflowPolicy(), retainedValidateResult
 	default:

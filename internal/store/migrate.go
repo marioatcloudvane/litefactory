@@ -264,6 +264,7 @@ var rebuildableTables = map[string]bool{
 	"durable_workflow_attempts": true,
 	"meter_attempts":            true,
 	"application_results":       true,
+	"validate_reviews":          true,
 }
 
 // ErrRebuildTableRefused identifies a rebuild marker naming a table outside

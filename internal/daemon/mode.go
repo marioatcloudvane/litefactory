@@ -176,14 +176,14 @@ func (d *Daemon) admitMode(ctx context.Context, t *task, trigger turn.Trigger, c
 		return "", featureErr
 	}
 	commandMode, commanded := command.Mode()
-	// A plain owner comment while the Validate report waits is a question for
-	// its reporter, not an Implement instruction: it continues that wait. A
+	// A plain "ship" while the Validate report waits ships it, not an
+	// Implement instruction: it continues that wait. A
 	// factory-made trigger is never an owner comment (#1457).
 	discussion := false
 	if !commanded && command.Kind == turn.KindFreeText && command.Name == "" && featureErr == nil && feature.State != "planning" &&
 		!t.implementing && !t.refining && !t.validating && !turn.ManagedReplan(command) &&
 		!store.IsFactoryTrigger(trigger.CommentID) {
-		if discussion, err = turn.ValidateDiscussionOpen(ctx, d.db, t.session.ID); err != nil {
+		if discussion, err = turn.ValidateShipOpen(ctx, d.db, t.session.ID, command.Text); err != nil {
 			return "", err
 		}
 	}

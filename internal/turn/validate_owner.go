@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -172,142 +173,70 @@ func (b ValidateFlowBindings) RefreshValidateReport(ctx context.Context, opts Op
 	if err != nil {
 		return false, err
 	}
-	if effectDone(st.Effects.Close) || st.Reimplementing {
-		if err := opts.DB.ResolveOwnerDecisionInstance(ctx, req.InstanceID); err != nil {
-			return false, err
-		}
-	}
-	var target *ValidateDeliveryTarget
-	if b.Delivery.Target != nil {
-		if t, err := b.Delivery.Target(ctx, opts, req); err == nil {
-			target = &t
-		}
-	}
 	report, err := opts.DB.GetValidateReport(ctx, req.InstanceID)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return false, err
 	}
-	st.CandidateLinks = map[string]string{}
-	for i, c := range st.Candidates {
-		link, e := opts.ResearchReporter.publishRepairReview(ctx, c)
-		if e == nil {
-			st.CandidateLinks[c.ID] = link
-			if fresh, e := opts.DB.GetRepairCandidate(ctx, c.ID); e == nil {
-				st.Candidates[i] = fresh
+	// Agent text and command output are redacted before any clip, so a
+	// shortened line cannot hide the end of a secret from redaction.
+	shown, err := opts.ResearchReporter.redactValidateState(ctx, st)
+	if err != nil {
+		return false, err
+	}
+	return opts.ResearchReporter.ReportValidate(ctx, req.InstanceID, st.Revision, report.Notice, renderValidateReport(shown, report.Notice), b.now(opts))
+}
+
+// lockValidateReport serializes the report refresh of one instance.
+func (r *Reporter) lockValidateReport(ctx context.Context, instanceID int64) (func() error, error) {
+	instance, err := r.db.GetGraphInstance(ctx, instanceID)
+	if err != nil {
+		return nil, err
+	}
+	session, err := r.db.GetSession(ctx, instance.SessionID)
+	if err != nil {
+		return nil, err
+	}
+	dir := r.storyLockDir
+	if dir == "" {
+		dir = filepath.Dir(r.db.Path())
+	}
+	return r.db.LockValidateReport(ctx, session.TaskRef, dir)
+}
+
+// redactValidateState redacts the reviewer's text, the owner's check notes and
+// the suite output the report shows.
+func (r *Reporter) redactValidateState(ctx context.Context, st ValidateState) (ValidateState, error) {
+	safe := func(text string) (string, error) {
+		if strings.TrimSpace(text) == "" {
+			return text, nil
+		}
+		body, err := r.renderer.RenderReportDelivery(ctx, text, "")
+		return body.String(), err
+	}
+	var err error
+	st.Findings = slices.Clone(st.Findings)
+	for i := range st.Findings {
+		if st.Findings[i].Summary, err = safe(st.Findings[i].Summary); err != nil {
+			return st, err
+		}
+		if v := st.Findings[i].Verdict; v != nil {
+			copied := *v
+			if copied.Evidence, err = safe(copied.Evidence); err != nil {
+				return st, err
 			}
+			st.Findings[i].Verdict = &copied
 		}
 	}
-	instance, err := opts.DB.GetGraphInstance(ctx, req.InstanceID)
-	if err != nil {
-		return false, err
-	}
-	session, err := opts.DB.GetSession(ctx, instance.SessionID)
-	if err != nil {
-		return false, err
-	}
-	st.DecisionTask = session.TaskRef
-	// Display the actual delivery head separately from the tested evidence.
-	if b.Delivery.Head != nil {
-		if head, headErr := b.Delivery.Head(ctx); headErr == nil {
-			st.DeliveryCommit = head
-		} else {
-			return false, headErr
+	st.Failures = slices.Clone(st.Failures)
+	for i := range st.Failures {
+		if st.Failures[i].OutputTail, err = safe(st.Failures[i].OutputTail); err != nil {
+			return st, err
+		}
+		if st.Failures[i].Reason, err = safe(st.Failures[i].Reason); err != nil {
+			return st, err
 		}
 	}
-	taskRef, err := naming.ParseRef(session.TaskRef)
-	if err != nil {
-		return false, err
-	}
-	// Finding text is redacted before any clip, so a shortened summary
-	// cannot hide the end of a secret from redaction.
-	shown, err := opts.ResearchReporter.redactValidateFindingSummaries(ctx, st)
-	if err != nil {
-		return false, err
-	}
-	layout := renderValidateReportLayout(shown, target, report.Notice)
-	text, parts, err := opts.ResearchReporter.prepareValidateGuidance(ctx, session.ID, taskRef, st, b.Profile, layout, report.Notice, b.now(opts))
-	if err != nil {
-		return false, err
-	}
-	// The story sub-issues follow the parent report: they are written only when
-	// the report changed. A failed story write never suppresses the parent
-	// report; the report is still posted or edited, and its saved digest is
-	// cleared so the next refresh retries the stories and edits it in place.
-	var storyErr error
-	needsStories := target != nil && (report.CommentID == 0 || report.Digest != fmt.Sprintf("%x", sha256.Sum256([]byte(text))))
-	current, err := LoadValidateState(ctx, opts, b.Profile, req.InstanceID)
-	if err != nil {
-		return false, err
-	}
-	if current.Revision != st.Revision {
-		return false, errors.New("Validate evidence changed while preparing report; refresh required")
-	}
-	if b.Delivery.Head != nil {
-		head, headErr := b.Delivery.Head(ctx)
-		if headErr != nil {
-			return false, headErr
-		}
-		if head != st.DeliveryCommit {
-			return false, errors.New("Validate delivery head changed while preparing report; refresh required")
-		}
-	}
-	changed, reportErr := opts.ResearchReporter.ReportValidate(ctx, req.InstanceID, st.Revision, report.Notice, text, b.now(opts))
-	if reportErr == nil {
-		for _, part := range parts {
-			_, partErr := opts.ResearchReporter.dispatchDelivery(ctx, part)
-			reportErr = errors.Join(reportErr, partErr)
-		}
-	}
-	if reportErr == nil && needsStories {
-		saved, e := opts.DB.GetValidateReport(ctx, req.InstanceID)
-		if e == nil {
-			link, linkErr := opts.ResearchReporter.observedDecisionURL(ctx, taskRef, saved.CommentID)
-			switch {
-			case linkErr != nil:
-				storyErr = linkErr
-			case link == "":
-				storyErr = errors.New("current parent Validate report destination is not confirmed")
-			default:
-				storyErr = b.refreshValidateStories(ctx, opts, req, st, *target, link)
-			}
-		} else {
-			storyErr = e
-		}
-		if storyErr != nil {
-			saved, e := opts.DB.GetValidateReport(ctx, req.InstanceID)
-			if e == nil {
-				saved.Digest = ""
-				e = opts.DB.PutValidateReport(ctx, saved)
-			}
-			reportErr = errors.Join(reportErr, e)
-		}
-	}
-	if reportErr == nil {
-		saved, e := opts.DB.GetValidateReport(ctx, req.InstanceID)
-		if e == nil {
-			instance, ie := opts.DB.GetGraphInstance(ctx, req.InstanceID)
-			if ie == nil {
-				session, se := opts.DB.GetSession(ctx, instance.SessionID)
-				if se == nil {
-					if !effectDone(st.Effects.Close) && !st.Reimplementing {
-						for _, action := range ValidateControlCommands {
-							if action == ValidateReturnCommand && (!st.Reimplement || !st.Assessed || st.Reimplementing) {
-								continue
-							}
-							d := store.OwnerDecisionDisplay{TaskRef: session.TaskRef, Action: action, Target: validateDecisionTarget(st), Revision: st.Revision, InstanceID: req.InstanceID, PublicationID: saved.CommentID, TestedCommit: st.Commit, DeliveryCommit: st.DeliveryCommit, CreatedAt: b.now(opts)}
-							e = errors.Join(e, opts.DB.PutOwnerDecisionDisplay(ctx, d))
-						}
-					}
-				} else {
-					e = se
-				}
-			} else {
-				e = ie
-			}
-		}
-		reportErr = errors.Join(reportErr, e)
-	}
-	return changed, errors.Join(storyErr, reportErr)
+	return st, nil
 }
 
 // ReportValidate posts the Validate report once under a stable identity and then
@@ -415,101 +344,11 @@ func (h ValidateAskActivity) Execute(ctx context.Context, opts Options, req Acti
 	if err != nil {
 		return ActivityResult{Diagnostic: err.Error()}, err
 	}
-	var closeSet []int
-	onLinear := false
-	if h.b.Delivery.Target != nil {
-		if t, e := h.b.Delivery.Target(ctx, opts, req); e == nil {
-			closeSet = t.CloseSet()
-			onLinear = t.Task.Forge == "linear"
-			st.DecisionTask = t.Task.String()
-		}
-	}
-	if instance, e := opts.DB.GetGraphInstance(ctx, req.InstanceID); e == nil {
-		if session, e := opts.DB.GetSession(ctx, instance.SessionID); e == nil {
-			st.DecisionTask = session.TaskRef
-		}
-	}
 	report, err := opts.DB.GetValidateReport(ctx, req.InstanceID)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return ActivityResult{}, err
 	}
-	answer, err := latestValidateAnswer(ctx, opts, h.b.Profile, req.InstanceID, st)
-	if err != nil {
-		return ActivityResult{}, err
-	}
-	if h.b.Delivery.Head != nil {
-		if head, e := h.b.Delivery.Head(ctx); e == nil {
-			st.DeliveryCommit = head
-		}
-	}
-	candidate := validateQuestionCandidateFor(onLinear, st, closeSet, report.Notice, answer)
-	destination := "The current report destination is not confirmed yet; its existing refresh must finish before omitted choices can be followed."
-	if report.CommentID > 0 && report.Revision == st.Revision && h.b.Delivery.Head != nil {
-		instance, e := opts.DB.GetGraphInstance(ctx, req.InstanceID)
-		if e != nil {
-			return ActivityResult{}, e
-		}
-		session, e := opts.DB.GetSession(ctx, instance.SessionID)
-		if e != nil {
-			return ActivityResult{}, e
-		}
-		display, e := opts.DB.LatestOwnerDecisionDisplay(ctx, session.TaskRef, ValidateShipCommand)
-		if e != nil && !errors.Is(e, store.ErrNotFound) {
-			return ActivityResult{}, e
-		}
-		head, headErr := h.b.Delivery.Head(ctx)
-		if headErr != nil {
-			return ActivityResult{}, headErr
-		}
-		bound := e == nil && display.InstanceID == req.InstanceID && display.Revision == st.Revision && display.PublicationID == report.CommentID && display.TestedCommit == st.Commit && display.DeliveryCommit == head
-		// A current partial index is a useful destination before all decision
-		// displays exist. Its immutable manifest binds presentation facts only;
-		// this link neither approves a choice nor claims complete publication.
-		if !bound {
-			rows, readErr := opts.DB.ListSessionReportDeliveries(ctx, session.ID)
-			if readErr != nil {
-				return ActivityResult{}, readErr
-			}
-			for _, row := range rows {
-				if !strings.HasPrefix(row.Purpose, validatePartPurpose) {
-					continue
-				}
-				_, raw, ok := strings.Cut(row.Purpose, "|")
-				if !ok {
-					continue
-				}
-				var m validateGuidanceManifest
-				if readErr = json.Unmarshal([]byte(raw), &m); readErr != nil {
-					return ActivityResult{}, readErr
-				}
-				if m.Instance != req.InstanceID || m.Revision != st.Revision || m.Commit != st.Commit || m.Head != head || m.PartialDigest != report.Digest {
-					continue
-				}
-				digest, readErr := opts.ResearchReporter.validateManifestReportDigest(ctx, row, m, report)
-				if readErr != nil {
-					return ActivityResult{}, readErr
-				}
-				if digest == m.PartialDigest {
-					bound = true
-					break
-				}
-			}
-		}
-		if bound {
-			ref, e := naming.ParseRef(session.TaskRef)
-			if e != nil {
-				return ActivityResult{}, e
-			}
-			link, e := opts.ResearchReporter.observedDecisionURL(ctx, ref, report.CommentID)
-			if e != nil {
-				return ActivityResult{}, e
-			}
-			if link != "" {
-				destination = "Use the [current Validate report](" + link + ") for every item's current choices, prerequisites and consequences. Its publication status states whether all omitted guidance is confirmed."
-			}
-		}
-	}
-	candidate.Comment += "\n\n" + destination
+	candidate := validateQuestionCandidate(st, report.Notice)
 	policy := ValidateWorkflowPolicy()
 	scope := policy.baseContext(true)
 	posted, key, err := opts.ResearchReporter.ReportWorkflowCandidate(ctx, source, req.Node, "question", candidate, scope, "", policy)
@@ -527,80 +366,14 @@ func (h ValidateAskActivity) Execute(ctx context.Context, opts Options, req Acti
 	return ActivityResult{Outcome: "published", Kind: store.GraphOutputJSON, Output: payload}, nil
 }
 
-// validateQuestionCandidate is the owner wait: what the run needs from the
-// owner, with the refusal of the last command and the exact commands to give.
-func validateQuestionCandidate(st ValidateState, closeSet []int, notice string) agentresult.Result {
-	return validateQuestionCandidateFor(false, st, closeSet, notice, nil)
-}
-
-// validateQuestionCandidateFor is the owner wait for its destination. A
-// follow-up answer of the reporter, when this wait follows one, comes first.
-// The authority wording lives once in the report's command reference.
-func validateQuestionCandidateFor(onLinear bool, st ValidateState, _ []int, notice string, answer *store.ValidateReporterResult) agentresult.Result {
-	var comment strings.Builder
-	if answer != nil {
-		comment.WriteString(validateAnswerText(onLinear, *answer) + "\n\n")
+// validateQuestionCandidate is the short owner wait under the report: what
+// the last reply did when it changed nothing, and what the owner can reply.
+func validateQuestionCandidate(st ValidateState, notice string) agentresult.Result {
+	comment := fmt.Sprintf("Validate is waiting for you on commit `%s`; the report above shows the result.", short(st.Commit))
+	if n := strings.TrimSpace(notice); n != "" {
+		comment += "\n\n**Your last reply changed nothing:** " + clipRunes(oneLine(n), 600)
 	}
-	fmt.Fprintf(&comment, "Validate is waiting for you on commit `%s`. The report comment shows the full state; its revision is `%s`.", short(st.Commit), st.Revision)
-	if strings.TrimSpace(notice) != "" {
-		comment.WriteString("\n\n**Your last command changed nothing:** " + strings.TrimSpace(notice))
-	}
-	if st.Discussion && !st.closed() && st.followUpsUsed() < st.DiscussionRounds {
-		comment.WriteString("\n\nAsk a question in a plain comment and the reporter answers it here.")
-	}
-	reason := "Next: " + summaryLineText(onLinear, buildValidateSummary(st).Next, false)
-	c := agentresult.Result{Outcome: "incomplete", Comment: comment.String(), Reason: reason, Payload: agentresult.Payload{Validate: &agentresult.Validate{}}}
-	for i, o := range st.Open {
-		if i >= 12 {
-			c.Questions = append(c.Questions, agentresult.Question{ID: "q-more", Audience: "business", Text: fmt.Sprintf("%d more open items are listed in the report.", len(st.Open)-i)})
-			break
-		}
-		c.Questions = append(c.Questions, agentresult.Question{ID: fmt.Sprintf("q%d", i+1), Audience: "business", Text: o})
-	}
-	return c
-}
-
-// validateAnswerText shows the owner's comment and the reporter's answer. A
-// reporter that could not answer is said plainly; nothing was recorded.
-func validateAnswerText(onLinear bool, row store.ValidateReporterResult) string {
-	quote := clipRunes(oneLine(row.Question), 200)
-	text := "**Your comment:** " + implementInline(onLinear, quote) + "\n\n"
-	if row.State == store.ReporterAccepted {
-		var r agentresult.ValidateReport
-		if json.Unmarshal([]byte(row.Result), &r) == nil && strings.TrimSpace(r.Answer) != "" {
-			text += "**Answer:** " + implementBlock(onLinear, r.Answer)
-			if r.Next != nil {
-				text += "\n\nThe report shows the revised recommendation."
-			}
-			return text + "\n\nThis answer is advice; it decides nothing and permits nothing."
-		}
-	}
-	return text + "**Answer:** The reporter could not answer this comment (" + planTableCellFor(onLinear, firstNonBlank(row.Reason, "no answer")) + "). Nothing was recorded; the report's commands are unchanged."
-}
-
-// latestValidateAnswer is the reporter's follow-up row when the step right
-// before this wait's report was the reporter answering a comment.
-func latestValidateAnswer(ctx context.Context, opts Options, profile *graphexec.Profile, instanceID int64, st ValidateState) (*store.ValidateReporterResult, error) {
-	attempts, err := opts.DB.ListGraphNodeAttempts(ctx, instanceID)
-	if err != nil {
-		return nil, err
-	}
-	for i := len(attempts) - 1; i >= 0; i-- {
-		a := attempts[i]
-		if a.Status != store.GraphSucceeded {
-			continue
-		}
-		node, ok := profile.Node(a.Node)
-		if !ok || node.Action == graphexec.ValidateReportAction || node.Action == graphexec.ValidateAskAction {
-			continue
-		}
-		if node.Action != graphexec.ValidateReporterAction || a.Outcome != "answered" || len(st.Answers) == 0 {
-			return nil, nil
-		}
-		answer := st.Answers[len(st.Answers)-1]
-		return &answer, nil
-	}
-	return nil, nil
+	return agentresult.Result{Outcome: "incomplete", Comment: comment, Reason: validateCommandHelp, Payload: agentresult.Payload{Validate: &agentresult.Validate{}}}
 }
 
 func (d ValidateDelivery) code() DeliveryCodeForge {
@@ -621,4 +394,14 @@ func (s ValidateIssueRef) display() ticketDisplay {
 		return s.Display
 	}
 	return ticketDisplay{Label: fmt.Sprintf("#%d", s.Number)}
+}
+
+// story finds the delivery target issue of a story key.
+func (t *ValidateDeliveryTarget) story(key string) (ValidateIssueRef, bool) {
+	for _, s := range t.Stories {
+		if s.Key == key {
+			return s, true
+		}
+	}
+	return ValidateIssueRef{}, false
 }

@@ -13,7 +13,7 @@ import (
 
 // #1457: a parked Implement coordinator dispatch on a managed parent runs in
 // Implement while the parent's Validate report waits for the owner. It must
-// not be read as an owner reply to that wait; a plain owner comment still is.
+// not be read as an owner reply to that wait; a plain "ship" still is.
 func TestImplementDispatchRunsBesideAnOpenValidateWait(t *testing.T) {
 	var resolver []turn.Request
 	var owners []turn.Request
@@ -35,12 +35,8 @@ func TestImplementDispatchRunsBesideAnOpenValidateWait(t *testing.T) {
 	if err := restValidateAtOwnerAsk(ctx, f, validateInstance); err != nil {
 		t.Fatal(err)
 	}
-	commit := strings.Repeat("a", 40)
-	if _, _, err := f.db.BeginValidateReporter(ctx, store.ValidateReporterResult{InstanceID: validateInstance.ID, Commit: commit, Mode: store.ReporterModeReport, Attempt: "a1", CreatedAt: f.clock.peek()}); err != nil {
-		t.Fatal(err)
-	}
-	if open, err := turn.ValidateDiscussionOpen(ctx, f.db, validateInstance.SessionID); err != nil || !open {
-		t.Fatalf("validate discussion open = %v %v, want true", open, err)
+	if open, err := turn.ValidateShipOpen(ctx, f.db, validateInstance.SessionID, "ship"); err != nil || !open {
+		t.Fatalf("validate ship open = %v %v, want true", open, err)
 	}
 	// The stale suite dispatch of the Validate fixture is dropped quietly; it
 	// must not be confused with the Implement dispatch below.
@@ -87,9 +83,9 @@ func TestImplementDispatchRunsBesideAnOpenValidateWait(t *testing.T) {
 	assertValidateWaitOpen(t, f, validateInstance)
 	assertNoFalseStop(t, f)
 
-	// A plain owner comment still continues the waiting Validate report.
+	// A plain "ship" still continues the waiting Validate report.
 	const comment = 900_001
-	f.forge.addComment(testIssue, comment, owner(), "Why did the merge stop?")
+	f.forge.addComment(testIssue, comment, owner(), "ship")
 	f.settle()
 
 	if len(owners) != 1 || owners[0].Mode != agent.ModeValidate {

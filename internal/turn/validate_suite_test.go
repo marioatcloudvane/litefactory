@@ -818,11 +818,11 @@ func TestValidateSuiteSymlinkRefusalReportAndReplay(t *testing.T) {
 	if err != nil || res.Outcome != store.SuiteBlocked || out.RunID == 0 || len(f.commands) != 0 || f.repo.closed != 1 {
 		t.Fatalf("result %+v, %+v, %v", res, out, err)
 	}
-	end, reason, _ := decideValidateEnd(out, nil)
+	end, reason := decideValidateEnd(out)
 	if end != store.ValidateBlocked || reason != f.repo.observeErr.Error() {
 		t.Fatalf("end %s, reason %s", end, reason)
 	}
-	report := renderValidateReport(ValidateState{Commit: suiteCommit, Suite: out}, nil, "")
+	report := renderValidateReport(ValidateState{Commit: suiteCommit, Suite: out}, "")
 	if !strings.Contains(report, f.repo.observeErr.Error()) {
 		t.Fatal(report)
 	}

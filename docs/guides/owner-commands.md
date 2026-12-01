@@ -108,17 +108,13 @@ threaded reply metadata; use the displayed short reference there when needed.
 
 | Syntax | What it causes |
 | --- | --- |
-| `/validate-check <rev> <criterion> pass\|fail -- <evidence>` | Records your manual verdict on a criterion. Evidence is required. |
-| `/validate-finding <rev> <finding> repair` | Have the factory repair the finding. |
-| `/validate-finding <rev> <finding> defer` | Defer the finding. |
-| `/validate-finding <rev> <finding> issue bug\|story` | Turn the finding into a new bug or story issue. |
-| `/validate-repair <rev> <candidate-id> <review-digest> inspect\|accept\|discard` | Inspect all linked retained review parts, adopt that exact eligible candidate, or discard it without applying files. |
-| `/validate-push <rev>` | Push the validated branch. |
-| `/validate-merge <rev> <pr-number> <head-sha>` | Merge that pull request at that exact head commit. |
-| `/validate-close <rev> <issue-number>...` | Close the listed issues (1 to 64). |
-| `/validate-ship [reference] -- <reason>` | Authorizes shipment of the displayed delivery commit despite all its displayed blockers, then pushes, merges and closes. |
+| `/validate-check <criterion> pass\|fail [-- note]` | Records your own check of a criterion. |
+| `/validate-push` | Push the tested commit and open its pull request. |
+| `/validate-merge [<pr-number> <head-sha>]` | Merge the pull request at the tested commit. |
+| `/validate-close [<issue-number>...]` | Close the parent and story issues. |
+| `ship` or `/validate-ship [-- note]` | Push, merge and close the tested commit, even with open findings. |
 | `/return [reference] -- <requested change>` | [Returns reviewed work](return-reviewed-work.md) directly to Implement on the same feature branch with your explanation. |
-| `/validate-implement <rev> [-- <guidance>]` | Legacy return of blocking findings or suite failures to Implement. |
+| `/validate-implement [what to change]` | Send the findings and failing tests back to Implement. |
 
 Shipping keeps the original failed tests, missing reviews and other evidence.
 Its audit retains the tested commit and the displayed delivery commit separately,

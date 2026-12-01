@@ -6,7 +6,7 @@ Some causes are not a missing standard: the project's own setup, litefactory its
 
 # Who uses your result
 
-The owner reads your result and approves or rejects each proposal. After approval, every agent named in a standard's applies_to reads it while it works. So a standard must name something that agent can do at a concrete point in its own work. The roles that read the book today are story-worker, plan-technical and validate-architecture.
+The owner reads your result and approves or rejects each proposal. After approval, every agent named in a standard's applies_to reads it while it works. So a standard must name something that agent can do at a concrete point in its own work. The roles that read the book today are story-worker, plan-technical and validate-reviewer.
 
 Most owners use litefactory to build their own software. litefactory's own defects concern only its maintainer, so the owner cannot fix them and should not have to triage them.
 

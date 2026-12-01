@@ -3,7 +3,6 @@ package turn
 import (
 	"context"
 	"strconv"
-	"strings"
 
 	"github.com/cloudvane/litefactory/internal/store"
 	"github.com/cloudvane/litefactory/internal/ticket"
@@ -86,14 +85,11 @@ func claimTurnAuthority(ctx context.Context, opts Options, req Request) (store.A
 }
 
 func isValidateCodeControlBody(body string) bool {
-	fields := strings.Fields(body)
-	if len(fields) == 0 {
+	c, err := ParseValidateCommand(body)
+	if err != nil {
 		return false
 	}
-	if c, err := ParseValidateCommand(body); err == nil && c.Name == ValidateRepairCommand {
-		return c.RepairAction == "accept"
-	}
-	switch fields[0] {
+	switch c.Name {
 	case ValidatePushCommand, ValidateMergeCommand, ValidateCloseCommand, ValidateShipCommand:
 		return true
 	}
