@@ -29,16 +29,16 @@ func TestLogRetirement_SeverityAndEvidence(t *testing.T) {
 		failure                         bool
 		observationLevel, resourceLevel string
 	}{
-		{name: "preview candidate", action: "would_remove", reason: "expired_and_preserved", phase: "initial", preview: true, observationLevel: "INFO", resourceLevel: "INFO"},
-		{name: "confirmed removal", action: "removed", reason: "confirmed_absent", phase: "outcome", observationLevel: "INFO", resourceLevel: "INFO"},
-		{name: "kept open", action: "kept", reason: "issue_open", phase: "final", observationLevel: "INFO", resourceLevel: "INFO"},
-		{name: "already absent", action: "already_absent", reason: "already_absent", phase: "outcome", observationLevel: "INFO", resourceLevel: "INFO"},
+		{name: "preview candidate", action: "would_remove", reason: "expired_and_preserved", phase: "initial", preview: true, observationLevel: "DEBUG", resourceLevel: "DEBUG"},
+		{name: "confirmed removal", action: "removed", reason: "confirmed_absent", phase: "outcome", observationLevel: "DEBUG", resourceLevel: "DEBUG"},
+		{name: "kept open", action: "kept", reason: "issue_open", phase: "final", observationLevel: "DEBUG", resourceLevel: "DEBUG"},
+		{name: "already absent", action: "already_absent", reason: "already_absent", phase: "outcome", observationLevel: "DEBUG", resourceLevel: "DEBUG"},
 		{name: "unknown preservation", action: "unknown", reason: "git_verification_failed", phase: "initial", failure: true, observationLevel: "WARN", resourceLevel: "WARN"},
 		{name: "unavailable issue", action: "unknown", reason: "issue_lookup_failed", phase: "final", issueError: "issue_lookup_failed", observationLevel: "WARN", resourceLevel: "WARN"},
-		{name: "mutation failure", action: "failed", reason: "delete_failed", phase: "outcome", observationLevel: "INFO", resourceLevel: "ERROR"},
-		{name: "outcome write failure", action: "unknown", reason: "outcome_write_failed", phase: "outcome", observationLevel: "INFO", resourceLevel: "ERROR"},
-		{name: "uncertain mutation", action: "unknown", reason: "mutation_failed_or_uncertain", phase: "outcome", observationLevel: "INFO", resourceLevel: "ERROR"},
-		{name: "confirmation failure", action: "unknown", reason: "confirmation_failed", phase: "outcome", observationLevel: "INFO", resourceLevel: "ERROR"},
+		{name: "mutation failure", action: "failed", reason: "delete_failed", phase: "outcome", observationLevel: "DEBUG", resourceLevel: "ERROR"},
+		{name: "outcome write failure", action: "unknown", reason: "outcome_write_failed", phase: "outcome", observationLevel: "DEBUG", resourceLevel: "ERROR"},
+		{name: "uncertain mutation", action: "unknown", reason: "mutation_failed_or_uncertain", phase: "outcome", observationLevel: "DEBUG", resourceLevel: "ERROR"},
+		{name: "confirmation failure", action: "unknown", reason: "confirmation_failed", phase: "outcome", observationLevel: "DEBUG", resourceLevel: "ERROR"},
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
@@ -49,7 +49,7 @@ func TestLogRetirement_SeverityAndEvidence(t *testing.T) {
 				e.Error = errors.New("https://token-secret@example.test raw-private-file-content")
 			}
 			var buf bytes.Buffer
-			logger := slog.New(slog.NewJSONHandler(&buf, nil))
+			logger := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
 
 			daemon.LogRetirement(context.Background(), logger, "sweep-42", tt.phase, tt.preview, e)
 
@@ -89,12 +89,12 @@ func TestLogRetirement_ObservationWithoutResources(t *testing.T) {
 	owner, opts, _ := retirementUnitFixture()
 	var buf bytes.Buffer
 	e := daemon.RetirementEvaluation{Owner: owner, ObservedAt: opts.Now, IssueState: "open"}
-	daemon.LogRetirement(context.Background(), slog.New(slog.NewJSONHandler(&buf, nil)), "empty", "final", false, e)
+	daemon.LogRetirement(context.Background(), slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})), "empty", "final", false, e)
 	var record map[string]any
 	if err := json.Unmarshal(buf.Bytes(), &record); err != nil {
 		t.Fatalf("expected one observation: %v", err)
 	}
-	if record["msg"] != "retirement observation" || record["issue_state"] != "open" || record["level"] != "INFO" {
+	if record["msg"] != "retirement observation" || record["issue_state"] != "open" || record["level"] != "DEBUG" {
 		t.Fatalf("observation = %v", record)
 	}
 }
