@@ -159,6 +159,26 @@ func TestPlanNotices_FinalApprovalIsConfirmedOnceOnTheParent(t *testing.T) {
 	}
 }
 
+// A final approval without the revision, or with text after it, binds to the
+// one final review waiting and approves the plan.
+func TestPlanNotices_BareFinalApprovalApprovesTheWaitingPlan(t *testing.T) {
+	for _, form := range []string{"bare", "text", "revision and text"} {
+		t.Run(form, func(t *testing.T) {
+			f, base, _, state := completeSingleStory(t)
+			body := map[string]string{"bare": "/approve-plan-set", "text": "/approve-plan-set looks good", "revision and text": "/approve-plan-set " + state.AssembledWait + " thanks\nship it"}[form]
+			final := base
+			final.Trigger = Trigger{CommentID: base.Trigger.CommentID + 10, Body: body, AuthorID: 7}
+			final.Command = Command{Kind: KindFreeText, Text: body}
+			executeGraphPlan(t, f, final)
+			feature, err := f.db.GetManagedFeature(t.Context(), f.ref().String())
+			mustProgress(t, err)
+			if !feature.Ready {
+				t.Fatal("the plan did not become ready")
+			}
+		})
+	}
+}
+
 // C5: a stale final approval is a refusal on the parent that quotes the current
 // command, not a generic stop, and it approves nothing.
 func TestPlanNotices_StaleFinalApprovalIsRefusedWithTheCurrentCommand(t *testing.T) {

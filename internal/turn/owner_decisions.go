@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -120,11 +121,6 @@ func ResolvePlanStoryDecision(ctx context.Context, db *store.DB, task string, co
 		}
 		return target + "\n" + rest
 	}
-	// Only the two new short forms belong to this resolver. Preserve all
-	// existing explicit commands and mixed feedback for their original policy.
-	if len(fields) != 1 && (len(fields) != 2 || !strings.HasPrefix(fields[1], "d-")) {
-		return body, nil
-	}
 	if b, e := db.GetOwnerDecisionBinding(ctx, task, comment); e == nil {
 		if b.Body != body || b.AuthorID != author || b.ReplyToCommentID != publicationID {
 			return body, errors.New("the admitted Plan decision changed on replay")
@@ -133,9 +129,26 @@ func ResolvePlanStoryDecision(ctx context.Context, db *store.DB, task string, co
 	} else if !errors.Is(e, store.ErrNotFound) {
 		return body, e
 	}
+	// The one review waiting now binds a command written without its exact
+	// arguments when no display does: text after the command, a missing
+	// display, or several displays for what is a single waiting review.
+	bare := func(displayErr error) (string, error) {
+		state, _, err := db.GetPlanWorkflowState(ctx, task)
+		if err != nil || slices.Contains(state.ConsumedReplies, comment) {
+			return body, errors.Join(err, displayErr)
+		}
+		expanded, err := state.ExpandBareApproval(body, key)
+		if err == nil && expanded == body && displayErr != nil {
+			return body, displayErr
+		}
+		return expanded, err
+	}
 	reference := ""
-	if len(fields) == 2 {
+	switch {
+	case len(fields) == 2 && strings.HasPrefix(fields[1], "d-"):
 		reference = fields[1]
+	case len(fields) != 1:
+		return bare(nil)
 	}
 	var d store.OwnerDecisionDisplay
 	var err error
@@ -145,6 +158,10 @@ func ResolvePlanStoryDecision(ctx context.Context, db *store.DB, task string, co
 		d, err = db.ResolveOwnerDecisionDisplay(ctx, task, fields[0], reference, publicationID)
 	}
 	if err != nil {
+		// An explicit short reference or reply-to never falls back.
+		if reference == "" && publicationID == 0 {
+			return bare(err)
+		}
 		return body, err
 	}
 	if err = db.PutOwnerDecisionBinding(ctx, store.OwnerDecisionBinding{TaskRef: task, CommentID: comment, AuthorID: author, ReplyToCommentID: publicationID, Body: body, Normalized: d.Target, Display: d, CreatedAt: now}); err != nil {

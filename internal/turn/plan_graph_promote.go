@@ -94,6 +94,11 @@ func (r *planGraphRuntime) promoteSet(ctx context.Context, s planbrief.PlanState
 	if slices.Contains(s.ConsumedReplies, trigger.CommentID) {
 		return nil
 	}
+	// Text after the revision is ignored; a bare command was bound to the
+	// proposed set before it reached here.
+	if words := strings.Fields(argument); len(words) > 0 {
+		argument = words[0]
+	}
 	if !planSetRevisionText.MatchString(argument) {
 		return planSetRefused(s, "the command must be the exact text `/approve-plan set <revision>` naming the 64-character revision shown with the set.")
 	}
