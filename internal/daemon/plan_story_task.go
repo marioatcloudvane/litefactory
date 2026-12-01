@@ -326,18 +326,48 @@ func (d *Daemon) handlePlanStoryComment(ctx context.Context, t *task, c github.C
 			wait = item.Wait
 		}
 	}
-	reply := &planbrief.PlanOwnerReply{ID: c.ID, OwnerID: ids.OwnerUserID, ActorID: c.Author.ID, IssueID: t.issue.ID, Key: story.Key, Body: c.Body}
-	if wait != nil {
-		reply.Stage, reply.Candidate, reply.WaitID = wait.Stage, wait.Candidate, wait.ID
-	}
-
 	trigger, triggerErr := d.projectTrigger(ctx, t.session.ID, c)
 	if triggerErr != nil {
 		d.planReplyDeferred(ctx, t, c.ID, triggerErr.Error())
 		return triggerErr
 	}
+	// The agent prepared several questions and the owner sees one at a time:
+	// until the last is answered, the next is posted and no agent runs. The
+	// last answer runs the stage once with every answer.
+	queue, queued, err := turn.PlanQuestionQueue(ctx, d.db, wait)
+	if err != nil {
+		d.planReplyDeferred(ctx, t, c.ID, "could not read the prepared questions: "+err.Error())
+		return d.leave(ctx, t, log, "could not read the prepared questions", err)
+	}
+	if queued {
+		admission, admissionErr := d.db.GraphReplyAdmissionState(ctx, t.session.ID)
+		members, _, err := d.authorBatchMembers(ctx, t, trigger, c.Author.ID, 0)
+		if err != nil {
+			return d.leave(ctx, t, log, "could not collect the answers to the prepared questions", err)
+		}
+		waiting, err := d.postQueuedQuestion(ctx, t, queue, members)
+		if err != nil {
+			return d.leave(ctx, t, log, "could not post the next prepared question", err)
+		}
+		if waiting {
+			if admissionErr == nil {
+				d.queuedInput.hold(t.session.ID, admission, t.issue.UpdatedAt, t.tickAt)
+				t.inputQueued = true
+			}
+			return d.leave(ctx, t, log, "owner answer waits for the remaining prepared questions", &recoveryPending{errQueuedQuestionPosted})
+		}
+		trigger = batchTrigger(trigger, members)
+	}
+	body := c.Body
+	if trigger.CommentID != c.ID {
+		body = trigger.Body
+	}
+	reply := &planbrief.PlanOwnerReply{ID: trigger.CommentID, OwnerID: ids.OwnerUserID, ActorID: c.Author.ID, IssueID: t.issue.ID, Key: story.Key, Body: body}
+	if wait != nil {
+		reply.Stage, reply.Candidate, reply.WaitID = wait.Stage, wait.Candidate, wait.ID
+	}
 	trigger.PlanReply = reply
-	err = d.run(ctx, t, trigger, turn.Command{Kind: turn.KindFreeText, Text: c.Body}, log)
+	err = d.run(ctx, t, trigger, turn.Command{Kind: turn.KindFreeText, Text: body}, log)
 	var refusal *turn.PlanReplyRefusal
 	if errors.As(err, &refusal) {
 		// The review rules refuse this reply for good. The explanation is keyed

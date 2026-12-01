@@ -8,7 +8,7 @@ Research always runs as a graph. The flow is written in `teams/source/base-team/
 
 ## One agent, one question at a time
 
-One Research agent studies the request against the code, drafts the scope, and then asks you one question at a time: the one whose answer changes the most other questions. Every open question is kept in `RESEARCH_QUESTIONS.md`, which each comment links. After each answer the agent updates the list, drops what the answer settled, and asks a deeper follow-up or the next question. It finishes when no open question would change the goal or the in and out of scope; the rest are recorded as assumptions. Reply `proceed` to end the questions early: every open question takes its recommended answer. Your reply `done` to a review accepts the brief.
+One Research agent studies the request against the code, drafts the scope, and prepares every open question in one run, ranked by how many other questions each answer changes. The factory shows you one question at a time: each answer posts the next question without running the agent. When you answer the last one, or reply `proceed`, the agent runs once with all your answers, updates the list, and finishes or asks only the follow-ups those answers opened. Every open question is kept in `RESEARCH_QUESTIONS.md`, which each comment links. Answer each question in one comment. It finishes when no open question would change the goal or the in and out of scope; the rest are recorded as assumptions. Reply `proceed` to end the questions early: every open question takes its recommended answer. Your reply `done` to a review accepts the brief.
 
 The agent writes `RESEARCH_BRIEF.md` (the brief) and `RESEARCH_QUESTIONS.md` (the question list) into the session directory.
 
