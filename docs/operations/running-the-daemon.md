@@ -24,7 +24,7 @@ On start, the daemon checks that `git` and the configured agent executables are 
 ## What the daemon does
 
 - **Agents are built in.** There are no team files to install for the daemon to run. Register a project with `litefactory repo add /absolute/path/to/project`.
-- **Polling and webhooks.** The daemon lists GitHub every `settings.poll_interval_minutes` as a safety net. If `webhook.public_url` is set, `litefactory repo webhook --all` registers hooks so issues and comments are seen within seconds. See [GitHub setup](../getting-started/github-setup.md) and the [webhook guide](../getting-started/github-setup.md).
+- **Polling and webhooks.** The daemon lists GitHub every `settings.poll_interval_minutes` as a safety net. A repository whose webhook delivered within `settings.webhook_healthy_minutes` is listed only every `settings.webhook_sweep_minutes`. If `webhook.public_url` is set, `litefactory repo webhook --all` registers hooks so issues and comments are seen within seconds. See [GitHub setup](../getting-started/github-setup.md) and the [webhook guide](../getting-started/github-setup.md).
 - **Validate.** The owner starts Validate with `/validate` after Implement finishes (see [owner commands](../guides/owner-commands.md)). Set `validate.auto_start: true` to have the factory start it itself.
 - **Quota recovery.** Off by default; see [recovery](recovery.md).
 - **Daily housekeeping.** Old worktrees, logs, archives and database backups are cleaned up; see [cleanup](cleanup.md).

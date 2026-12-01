@@ -32,6 +32,8 @@ settings:
   worker_timeout_seconds: 1800
   team_source: ""
   poll_interval_minutes: 60
+  webhook_sweep_minutes: 180
+  webhook_healthy_minutes: 360
   max_concurrent_runs: 3
   default_base_branch: ""
   feature_prefix: "lf"
@@ -116,6 +118,8 @@ If the `chat.discord` mapping is present, all of its keys are checked, even with
 | `settings.team_source` | string | `""` | the absolute path of a `teams/source` folder, or empty | The folder `litefactory team install` builds teams from when `--source` is left out. Empty means `--source` is required. An old catalogue URL still loads, but installing from it is refused with a message naming the folder form. See [teams](../cli/teams.md). |
 | `settings.worker_timeout_seconds` | integer | `1800` | 60 to 86400 | Default allowance for one worker attempt, in exact seconds. An explicit node `lf_budget` of 1–1440 whole minutes takes precedence. |
 | `settings.poll_interval_minutes` | integer | `60` | 1 to 180 | How often the daemon lists GitHub when no webhook woke it sooner. Webhooks are the fast path; this is the safety net. The old `poll_interval_seconds` is refused and is not converted. |
+| `settings.webhook_sweep_minutes` | integer | `180` | 1 to 1440 | Listing interval for a repository or Linear project whose webhook delivered within `webhook_healthy_minutes`. The listing is then only a safety sweep; failed GitHub deliveries are still redelivered from the delivery log every five minutes. A value not above `poll_interval_minutes` turns this off. |
+| `settings.webhook_healthy_minutes` | integer | `360` | 1 to 10080 | How recent a webhook delivery must be for `webhook_sweep_minutes` to apply. Without one (no webhook, a broken one, a quiet repository, or right after a restart) the repository keeps `poll_interval_minutes`. |
 | `settings.max_concurrent_runs` | integer | `3` | 1 to 16 | Shared execution capacity in slots. Each step reserves its DOT cost; omitted costs are 1. See [slot costs](../guides/workflow.md#execution-capacity). |
 | `settings.default_base_branch` | string | empty | branch name: starts with a letter or digit, then letters, digits, `.`, `_`, `-`, `/`; no `..`; or empty | Base branch for new repository registrations. Empty finds it from the remote. `repo add --base` wins. Stored registrations do not change. |
 | `settings.feature_prefix` | string | `lf` | not empty; letters, digits, `.`, `_`, `-`; starts with a letter or digit; no `/` or `..` | First segment of every task branch. `repo add --prefix` wins. |

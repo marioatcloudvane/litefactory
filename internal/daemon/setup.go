@@ -754,17 +754,19 @@ func Open(ctx context.Context, s Setup) (*Daemon, Startup, error) {
 		// a Coding Agent label is judged against exactly the implementations
 		// this run could actually be dispatched to — never a second, looser
 		// notion of "known agent" kept in step by hand.
-		Agents:            runners,
-		Classifiers:       classifiers,
-		BugAgent:          agent.Kind(s.Config.BugAgent),
-		DefaultAgent:      defaultAgent,
-		InstanceID:        instanceID,
-		Interval:          interval,
-		DiscoveryInterval: discoveryInterval,
-		Webhook:           webhookOpts,
-		Chat:              chatOpts,
-		Alerts:            &s.Config.Alerts,
-		AlertsNow:         s.AlertsNow,
+		Agents:               runners,
+		Classifiers:          classifiers,
+		BugAgent:             agent.Kind(s.Config.BugAgent),
+		DefaultAgent:         defaultAgent,
+		InstanceID:           instanceID,
+		Interval:             interval,
+		DiscoveryInterval:    discoveryInterval,
+		WebhookSweepInterval: time.Duration(s.Config.Settings.WebhookSweepMinutes) * time.Minute,
+		WebhookHealthyWindow: time.Duration(s.Config.Settings.WebhookHealthyMinutes) * time.Minute,
+		Webhook:              webhookOpts,
+		Chat:                 chatOpts,
+		Alerts:               &s.Config.Alerts,
+		AlertsNow:            s.AlertsNow,
 		// Nothing spends the slots yet; carrying the value from here means the
 		// pool, when it lands, reads a number that has been clamped three times.
 		MaxConcurrentRuns: maxRuns,

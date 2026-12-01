@@ -109,6 +109,10 @@ settings:
   # Fallback poll for discovery, in minutes. GitHub webhooks are recommended;
   # use a short poll only for setups without them.
   poll_interval_minutes: %d # valid range: %d..%d
+  # While a repository's webhook delivered within webhook_healthy_minutes, its
+  # listing is only a safety sweep every webhook_sweep_minutes.
+  webhook_sweep_minutes: %d # valid range: %d..%d
+  webhook_healthy_minutes: %d # valid range: 1..%d
   max_concurrent_runs: %d # valid range: %d..%d
   default_base_branch: %q # empty means discover it from the remote
   feature_prefix: %q
@@ -212,6 +216,8 @@ tool_profiles:
 		d.Settings.WorkerTimeoutSeconds,
 		d.Settings.TeamSource,
 		d.Settings.PollIntervalMinutes, MinPollIntervalMinutes, MaxPollIntervalMinutes,
+		d.Settings.WebhookSweepMinutes, MinPollIntervalMinutes, MaxWebhookSweepMinutes,
+		d.Settings.WebhookHealthyMinutes, MaxWebhookHealthyMinutes,
 		d.Settings.MaxConcurrentRuns, MinMaxConcurrentRuns, MaxMaxConcurrentRuns,
 		d.Settings.DefaultBaseBranch, d.Settings.FeaturePrefix, d.Settings.WorktreeRoot,
 		d.Settings.WorktreeRetainDays,
