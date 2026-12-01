@@ -23,6 +23,18 @@ const ScheduleCommand = "/schedule"
 // proposal. Like [ScheduleCommand] it never spawns an agent run.
 const ConfirmCommand = "/confirm"
 
+// bareInstructions is the instruction a work command carries when the owner
+// writes it bare. A bare "/implement" means "carry on with the approved work";
+// the issue itself says what that work is, so the default only names the
+// mode's job. Bare "/validate" is absent on purpose: it still draws the reply
+// asking for text until the Validate rework settles its grammar.
+var bareInstructions = map[string]string{
+	SpikeCommand: "Work on the request described in this issue.",
+	"/research":  "Research the request described in this issue.",
+	"/plan":      "Plan the request described in this issue.",
+	"/implement": "Implement the approved stories, continuing from where the work stopped.",
+}
+
 // PlanControlCommands are the owner's graph Plan controls on the parent issue:
 // promoting a proposed story set, approving the assembled plan and requesting
 // a new story. They are not modes; the graph Plan runtime interprets the
@@ -45,7 +57,9 @@ const (
 	// a sentence is asking for something, and [KindFreeText] acts on it.
 	KindNone CommandKind = iota
 
-	// KindSpike is an actionable "/spike <text>".
+	// KindSpike is an actionable work command ("/spike", "/research", "/plan",
+	// "/implement" or "/validate"). Written bare, it carries its mode's
+	// default instruction from [bareInstructions] ("/validate" excepted).
 	KindSpike
 
 	// KindFreeText is an owner comment that opens with something other than a
@@ -53,8 +67,9 @@ const (
 	// turn starts.
 	KindFreeText
 
-	// KindSpikeEmpty is "/spike" with no text after it. It draws a reply
-	// asking for text and spawns nothing (AC-2.20).
+	// KindSpikeEmpty is a bare "/validate" with no text after it. It draws a
+	// reply asking for text and spawns nothing. Every other work command run
+	// bare takes its default from [bareInstructions] instead.
 	KindSpikeEmpty
 
 	// KindSchedule is a Litefactory-owned control command. It never starts an
@@ -223,8 +238,8 @@ func (c Command) NeedsReply() bool {
 //   - "/spike do X" with a tag line under it keeps its argument and loses the
 //     tag, so the tag cannot reach [harness.PromptInput.Instruction] on the
 //     spike path either (AC-A1.8, F-15);
-//   - a "/spike" whose whole argument was the tag is [KindSpikeEmpty], which
-//     already draws the reply asking for some text.
+//   - a "/spike" whose whole argument was the tag is a bare "/spike" and runs
+//     with its default instruction from [bareInstructions].
 //
 // The tag is remembered in [Command.Tagged] whatever the body then turns out to
 // be. Whether the run may actually ask is that bit AND the mode; see
@@ -257,6 +272,9 @@ func ParseCommand(body string) Command {
 	switch name {
 	case SpikeCommand, "/research", "/plan", "/implement", "/validate":
 		text := strings.TrimSpace(rest)
+		if text == "" {
+			text = bareInstructions[name]
+		}
 		if text == "" {
 			return Command{Kind: KindSpikeEmpty, Name: name, Tagged: tagged}
 		}

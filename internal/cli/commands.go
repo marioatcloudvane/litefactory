@@ -113,6 +113,7 @@ func Commands() []*Command {
 		newMeterPricesSetCommand(),
 		newTaskCleanCommand(),
 		newTaskRetireCommand(),
+		newDBSlimCommand(),
 		newConnectorGrantsCommand("list"),
 		newConnectorGrantsCommand("inspect"),
 		newConnectorGrantsCommand("revoke"),

@@ -17,6 +17,7 @@ import (
 	"github.com/cloudvane/litefactory/internal/graphexec"
 	"github.com/cloudvane/litefactory/internal/naming"
 	"github.com/cloudvane/litefactory/internal/redact"
+	"github.com/cloudvane/litefactory/internal/report"
 	"github.com/cloudvane/litefactory/internal/store"
 )
 
@@ -369,7 +370,7 @@ func (h ValidateAskActivity) Execute(ctx context.Context, opts Options, req Acti
 // validateQuestionCandidate is the short owner wait under the report: what
 // the last reply did when it changed nothing, and what the owner can reply.
 func validateQuestionCandidate(st ValidateState, notice string) agentresult.Result {
-	comment := fmt.Sprintf("Validate is waiting for you on commit `%s`; the report above shows the result.", short(st.Commit))
+	comment := fmt.Sprintf("Validate is waiting for you on commit `%s`; the report above shows the result.", report.ShortCommit(st.Commit))
 	if n := strings.TrimSpace(notice); n != "" {
 		comment += "\n\n**Your last reply changed nothing:** " + clipRunes(oneLine(n), 600)
 	}

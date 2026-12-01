@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // migrationFS holds the schema. The files are embedded so that a migration is
@@ -24,7 +25,11 @@ var migrationFS embed.FS
 const migrationDir = "migrations"
 
 // migration is one embedded .sql file. Version comes from the numeric filename
-// prefix and orders the sequence.
+// prefix and orders the sequence: the frozen legacy NNNN files (0001 to
+// lastLegacyVersion) first, then YYYYMMDDHHMMSSmmm files by timestamp. Both
+// shapes are stored as the integer version in schema_migrations, so the
+// applied set is tracked per file and a branch that lands later with an
+// earlier timestamp still applies. See migrations/README.md.
 type migration struct {
 	version int
 	name    string
@@ -154,9 +159,9 @@ func (db *DB) applyMigration(ctx context.Context, m migration) error {
 }
 
 // loadMigrations reads and validates the embedded migration set. A filename
-// that does not start with a numeric NNNN_ prefix, or a duplicated version, is
-// a programming error in this package and fails loudly rather than being
-// skipped.
+// that matches neither the legacy NNNN_ nor the YYYYMMDDHHMMSSmmm_ shape, or a
+// duplicated version, is a programming error in this package and fails loudly
+// rather than being skipped.
 func loadMigrations() ([]migration, error) {
 	return loadMigrationsFS(migrationFS, migrationDir)
 }
@@ -206,16 +211,37 @@ func loadMigrationsFS(fsys fs.FS, dir string) ([]migration, error) {
 	return migrations, nil
 }
 
-// parseMigrationName splits "0001_init.sql" into version 1 and name "init".
+// lastLegacyVersion is the last sequentially numbered migration. The NNNN
+// sequence is frozen: a new NNNN file would sort before every timestamped one
+// on a fresh database but apply after them on an existing one.
+const lastLegacyVersion = 105
+
+// timestampLayout is the YYYYMMDDHHMMSSmmm prefix of new migrations, in UTC.
+const timestampLayout = "20060102150405.000"
+
+// parseMigrationName splits "0001_init.sql" into version 1 and name "init",
+// and "20261007130500123_name.sql" into version 20261007130500123 and "name".
 func parseMigrationName(filename string) (int, string, error) {
 	base := strings.TrimSuffix(filename, ".sql")
 	prefix, name, found := strings.Cut(base, "_")
 	if !found || prefix == "" || name == "" {
-		return 0, "", fmt.Errorf("store: migration %q does not match NNNN_name.sql", filename)
+		return 0, "", fmt.Errorf("store: migration %q does not match YYYYMMDDHHMMSSmmm_name.sql", filename)
 	}
 	version, err := strconv.Atoi(prefix)
-	if err != nil || version <= 0 {
-		return 0, "", fmt.Errorf("store: migration %q does not start with a positive NNNN version", filename)
+	if err != nil || version <= 0 || strings.ContainsAny(prefix, "+-") {
+		return 0, "", fmt.Errorf("store: migration %q does not start with a positive numeric version", filename)
+	}
+	switch len(prefix) {
+	case 4:
+		if version > lastLegacyVersion {
+			return 0, "", fmt.Errorf("store: migration %q extends the frozen NNNN sequence (last %04d); name it YYYYMMDDHHMMSSmmm_name.sql", filename, lastLegacyVersion)
+		}
+	case len("YYYYMMDDHHMMSSmmm"):
+		if _, err := time.Parse(timestampLayout, prefix[:14]+"."+prefix[14:]); err != nil {
+			return 0, "", fmt.Errorf("store: migration %q does not start with a valid YYYYMMDDHHMMSSmmm timestamp", filename)
+		}
+	default:
+		return 0, "", fmt.Errorf("store: migration %q must start with a 17-digit YYYYMMDDHHMMSSmmm timestamp", filename)
 	}
 	return version, name, nil
 }

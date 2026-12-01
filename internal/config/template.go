@@ -117,6 +117,7 @@ settings:
   deploy_backup_keep: %d # newest pre-deploy database backups kept by daily cleanup; valid range: %d..%d
   log_retain_days: %d # days rotated global logs are kept before daily deletion; valid range: %d..%d
   archive_retain_days: %d # days archive files and the run logs they cover are kept before daily deletion; valid range: %d..%d
+  payload_retain_days: %d # days after a closed, retired task's last run before judge and waiver evidence bodies are thinned to summaries; valid range: %d..%d
   log_level: %q # debug, info, warn or error
   # Runs and check commands wait while free disk space is below this many GiB;
   # 0 disables the guard.
@@ -218,6 +219,7 @@ tool_profiles:
 		d.Settings.DeployBackupKeep, MinDeployBackupKeep, MaxDeployBackupKeep,
 		d.Settings.LogRetainDays, MinLogRetainDays, MaxLogRetainDays,
 		d.Settings.ArchiveRetainDays, MinArchiveRetainDays, MaxArchiveRetainDays,
+		d.Settings.PayloadRetainDays, MinPayloadRetainDays, MaxPayloadRetainDays,
 		d.Settings.LogLevel,
 		d.Settings.MinFreeDiskGB, MinMinFreeDiskGB, MaxMinFreeDiskGB,
 		d.Settings.AttachmentMaxImageBytes, MinAttachmentBytes, MaxAttachmentBytes,

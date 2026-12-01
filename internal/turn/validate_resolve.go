@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/cloudvane/litefactory/internal/graphexec"
+	"github.com/cloudvane/litefactory/internal/report"
 	"github.com/cloudvane/litefactory/internal/store"
 )
 
@@ -121,7 +122,7 @@ func (h ValidateResolveActivity) Execute(ctx context.Context, opts Options, req 
 		case !implements:
 			return refuse("wait", "This Validate run has no step that hands work back to Implement.")
 		case st.Reimplementing:
-			return refuse("wait", fmt.Sprintf("Commit `%s` was already sent back to Implement.", short(st.Commit)))
+			return refuse("wait", fmt.Sprintf("Commit `%s` was already sent back to Implement.", report.ShortCommit(st.Commit)))
 		case !st.Assessed || len(st.Stories) == 0:
 			return refuse("wait", "The review of this commit is not recorded yet, so there is nothing to send back.")
 		case len(st.implementTargets()) == 0 && strings.TrimSpace(cmd.Guidance) == "":
@@ -158,9 +159,9 @@ func (h ValidateResolveActivity) Execute(ctx context.Context, opts Options, req 
 		case effectDone(st.Effects.Merge):
 			return refuse("wait", "The pull request is already merged.")
 		case pr.Head != st.Commit:
-			return refuse("wait", fmt.Sprintf("Merge is refused: pull request #%d is at `%s`, not at the tested commit `%s`.", pr.Number, short(pr.Head), short(st.Commit)))
+			return refuse("wait", fmt.Sprintf("Merge is refused: pull request #%d is at `%s`, not at the tested commit `%s`.", pr.Number, report.ShortCommit(pr.Head), report.ShortCommit(st.Commit)))
 		case cmd.PR != 0 && (cmd.PR != pr.Number || cmd.Head != pr.Head):
-			return refuse("wait", fmt.Sprintf("Merge is refused: the pull request is #%d at `%s`; the command named #%d at `%s`.", pr.Number, short(pr.Head), cmd.PR, short(cmd.Head)))
+			return refuse("wait", fmt.Sprintf("Merge is refused: the pull request is #%d at `%s`; the command named #%d at `%s`.", pr.Number, report.ShortCommit(pr.Head), cmd.PR, report.ShortCommit(cmd.Head)))
 		}
 		if err := h.begin(ctx, opts, req, st, wait, now, store.EffectMerge, fmt.Sprintf("%d@%s", pr.Number, pr.Head)); err != nil {
 			return ActivityResult{Diagnostic: err.Error()}, err
@@ -234,7 +235,7 @@ func (h ValidateResolveActivity) checkOwner(ctx context.Context, opts Options, w
 
 // validateStaleText explains a branch that moved after the test.
 func validateStaleText(head, tested string) string {
-	return fmt.Sprintf("The branch is now at `%s`, but Validate tested `%s`. Only the tested commit can be delivered. Comment `%s` to test the new head. Nothing was pushed or merged.", short(head), short(tested), ValidateStartCommand)
+	return fmt.Sprintf("The branch is now at `%s`, but Validate tested `%s`. Only the tested commit can be delivered. Comment `%s` to test the new head. Nothing was pushed or merged.", report.ShortCommit(head), report.ShortCommit(tested), ValidateStartCommand)
 }
 
 // validateShipReentry says this pass re-enters the step on a ship reply an
@@ -318,7 +319,7 @@ func (h ValidateResolveActivity) shipStep(ctx context.Context, opts Options, req
 	case !effectDone(st.Effects.Merge):
 		pr := decodeEffectResult(st.Effects.PR)
 		if pr.Number < 1 || pr.Head != st.Commit {
-			return stop(fmt.Sprintf("Ship stopped at merge: pull request #%d is at `%s`, not at the tested commit `%s`.", pr.Number, short(pr.Head), short(st.Commit)))
+			return stop(fmt.Sprintf("Ship stopped at merge: pull request #%d is at `%s`, not at the tested commit `%s`.", pr.Number, report.ShortCommit(pr.Head), report.ShortCommit(st.Commit)))
 		}
 		if tried(st.Effects.Merge) && mergeConflicted(st.Effects.Merge) {
 			return stop(fmt.Sprintf("Ship stopped at merge: pull request #%d conflicts with its target branch. Comment `%s`: Implement brings the target branch in and resolves the conflict; then comment `%s`.", pr.Number, ValidateSyncCommand, ValidateStartCommand))

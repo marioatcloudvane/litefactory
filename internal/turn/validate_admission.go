@@ -278,7 +278,7 @@ func (rt *validateRuntimeState) admit(ctx context.Context) (Result, error) {
 			return rt.result, err
 		}
 		if inst.Status != store.GraphRunning {
-			return rt.refuse(ctx, fmt.Sprintf("The Validate run on commit %s stopped before it finished. Comment `%s` to start a fresh run; the old control reply is not replayed.", shortSHA(entry.Commit), ValidateStartCommand))
+			return rt.refuse(ctx, fmt.Sprintf("The Validate run on commit %s stopped before it finished. Comment `%s` to start a fresh run; the old control reply is not replayed.", report.ShortCommit(entry.Commit), ValidateStartCommand))
 		}
 		rt.entry = entry
 		return rt.launch(ctx, graphNow(opts))
@@ -402,7 +402,7 @@ func (rt *validateRuntimeState) admit(ctx context.Context) (Result, error) {
 			if superseded {
 				return rt.launch(ctx, now)
 			}
-			text := fmt.Sprintf("Validate was not started. A Validate run on commit %s is still going. Wait for it to finish, then comment `%s` to request a new run on the current integration head.", shortSHA(e.Commit), ValidateStartCommand)
+			text := fmt.Sprintf("Validate was not started. A Validate run on commit %s is still going. Wait for it to finish, then comment `%s` to request a new run on the current integration head.", report.ShortCommit(e.Commit), ValidateStartCommand)
 			if err := opts.DB.RefuseValidateEntry(ctx, rt.entry.ID, text, now); err != nil {
 				return rt.result, err
 			}
@@ -581,7 +581,7 @@ func (rt *validateRuntimeState) launch(ctx context.Context, now time.Time) (Resu
 // gets a pointer to the report and starts nothing. (A replay of the very start
 // that admitted the entry never gets here: it goes on with its instance.)
 func (rt *validateRuntimeState) alreadyStarted(ctx context.Context, entry store.ValidateEntry) (Result, error) {
-	text := fmt.Sprintf("Validate has already been started for commit %s. No second run was started.", shortSHA(entry.Commit))
+	text := fmt.Sprintf("Validate has already been started for commit %s. No second run was started.", report.ShortCommit(entry.Commit))
 	if report, err := rt.opts.DB.GetValidateReport(ctx, entry.InstanceID); err == nil && report.CommentID > 0 {
 		_, url, linkErr := reportSourceLinks(ctx, rt.opts.SubIssueCreator, rt.result.Ref, rt.result.Ref.Issue, report.CommentID)
 		if linkErr != nil {
@@ -594,13 +594,6 @@ func (rt *validateRuntimeState) alreadyStarted(ctx context.Context, entry store.
 		text += " Its report will appear on this issue."
 	}
 	return rt.refuse(ctx, text)
-}
-
-func shortSHA(s string) string {
-	if len(s) > 12 {
-		return s[:12]
-	}
-	return s
 }
 
 // continueOwner hands an owner control comment to the running Validate
@@ -649,7 +642,7 @@ func (rt *validateRuntimeState) continueOwner(ctx context.Context) (Result, erro
 	if definition.Profile.Digest != pin.Digest {
 		// The report was written by an earlier Validate flow. A fresh
 		// /validate ends it and runs the current flow on the same commit.
-		return rt.refuse(ctx, fmt.Sprintf("This Validate report comes from an earlier version of Validate and cannot take commands any more. Comment `%s` to test commit %s again with the current Validate; nothing was recorded.", ValidateStartCommand, shortSHA(entry.Commit)))
+		return rt.refuse(ctx, fmt.Sprintf("This Validate report comes from an earlier version of Validate and cannot take commands any more. Comment `%s` to test commit %s again with the current Validate; nothing was recorded.", ValidateStartCommand, report.ShortCommit(entry.Commit)))
 	}
 	topology, err := graphexec.SemanticDigest(definition.Profile)
 	if err != nil {
@@ -733,7 +726,7 @@ func (rt *validateRuntimeState) refuseNoValidateWait(ctx context.Context, instan
 				return rt.result, err
 			}
 			if finished {
-				handback = fmt.Sprintf(" If main has moved since commit %s, comment `/implement <text>` on this issue: Implement brings main into the feature branch, and Validate then runs on the new head. To revalidate commit %s as it is, comment `%s`.", shortSHA(entry.Commit), shortSHA(entry.Commit), ValidateStartCommand)
+				handback = fmt.Sprintf(" If main has moved since commit %s, comment `/implement <text>` on this issue: Implement brings main into the feature branch, and Validate then runs on the new head. To revalidate commit %s as it is, comment `%s`.", report.ShortCommit(entry.Commit), report.ShortCommit(entry.Commit), ValidateStartCommand)
 			}
 		}
 	}

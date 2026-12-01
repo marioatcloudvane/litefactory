@@ -6,115 +6,51 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 )
 
-// ReconciledStory is a derivation of the supplied issue bytes, not another
-// editable source. Body preserves owner text; only allocated IDs are rewritten.
-type ReconciledStory struct {
-	Story            TypedStory
-	Body             string
-	RetiredIDs       []string
-	PresentationOnly bool
-}
-
-// ReconcileTypedStory recognizes the factory's five sections. Semantic ambiguity
-// is returned as a pending explanation for ordinary-language Plan refinement.
-// usedIDs includes every historical ID, including permanently retired IDs.
-func ReconcileTypedStory(prior TypedStory, title, body string, usedIDs []string, scope ContentScope) (ReconciledStory, error) {
-	if len(body) > MaxStoryBodyBytes {
-		return ReconciledStory{}, fmt.Errorf("pending: story body exceeds %d bytes", MaxStoryBodyBytes)
-	}
-	parsed, err := parseEditedStory(prior.Key, title, body)
+// ParseTrackerStory reads a typed story as it currently stands in the tracker.
+// Acceptance criteria are numbered by their order (AC-001, AC-002, ...), with
+// no history: the returned body carries those numbers, and task references to
+// renumbered criteria follow them, so agents and records name the same IDs.
+func ParseTrackerStory(key, title, body string) (TypedStory, string, error) {
+	parsed, err := parseEditedStory(key, title, body)
 	if err != nil {
-		return ReconciledStory{}, err
+		return TypedStory{}, "", err
 	}
-	parsed.Story.Intent = prior.Intent
-	old := map[string]string{}
-	used := map[string]bool{}
-	maxID := 0
-	for _, id := range usedIDs {
-		used[id] = true
-		n, _ := strconv.Atoi(strings.TrimPrefix(id, "AC-"))
-		maxID = max(maxID, n)
-	}
-	for _, c := range prior.AcceptanceCriteria {
-		old[c.ID] = c.Text
-		used[c.ID] = true
-		n, _ := strconv.Atoi(strings.TrimPrefix(c.ID, "AC-"))
-		maxID = max(maxID, n)
-	}
-	seen := map[string]bool{}
-	replacements := map[string]string{}
-	retired := []string{}
+	renumbered := map[string]string{}
 	for i := range parsed.Story.AcceptanceCriteria {
 		c := &parsed.Story.AcceptanceCriteria[i]
-		originalID := c.ID
-		if c.ID != "" && seen[c.ID] {
-			return ReconciledStory{}, fmt.Errorf("pending: criterion %s appears more than once", c.ID)
+		id := fmt.Sprintf("AC-%03d", i+1)
+		if c.ID != "" {
+			renumbered[c.ID] = id
 		}
-		seen[c.ID] = true
-		previous, existed := old[c.ID]
-		allocate := c.ID == "" || !existed
-		if !existed && c.ID != "" && used[c.ID] {
-			return ReconciledStory{}, fmt.Errorf("pending: retired criterion %s cannot be reused", c.ID)
+		c.ID = id
+		line := parsed.criterionLines[i]
+		prefix, text, _ := criterionItem(parsed.lines[line])
+		if old, rest, ok := strings.Cut(text, ":"); ok && ValidCriterionID(old) {
+			text = rest
 		}
-		if existed && normalizedEdit(previous) != normalizedEdit(c.Text) {
-			// A literal value replacement is unambiguous. Other meaning changes
-			// require the existing Plan conversation; no similarity heuristic can
-			// establish that a free-text clarification preserves an obligation.
-			a, _, aok := strings.Cut(previous, " must be ")
-			b, _, bok := strings.Cut(c.Text, " must be ")
-			if !aok || !bok || a != b {
-				return ReconciledStory{}, fmt.Errorf("pending: clarify whether %s changes the obligation or only explains it", c.ID)
-			}
-			allocate = true
-			retired = append(retired, c.ID)
-		}
-		if allocate {
-			maxID++
-			if maxID > 999999 {
-				return ReconciledStory{}, fmt.Errorf("pending: no unused criterion IDs remain")
-			}
-			c.ID = fmt.Sprintf("AC-%03d", maxID)
-			if originalID != "" {
-				replacements[originalID] = c.ID
-			}
-			line := parsed.criterionLines[i]
-			prefix, text, _ := criterionItem(parsed.lines[line])
-			if originalID != "" {
-				_, text, _ = strings.Cut(text, ":")
-			}
-			parsed.lines[line] = prefix + c.ID + ": " + strings.TrimSpace(text)
-		}
-	}
-	for _, c := range prior.AcceptanceCriteria {
-		if !seen[c.ID] {
-			retired = append(retired, c.ID)
-		}
+		parsed.lines[line] = prefix + id + ": " + strings.TrimSpace(text)
 	}
 	for i := range parsed.Story.Tasks {
-		for j, id := range parsed.Story.Tasks[i].CriterionIDs {
-			if replacement := replacements[id]; replacement != "" {
-				parsed.Story.Tasks[i].CriterionIDs[j] = replacement
+		ids := []string{}
+		for _, id := range parsed.Story.Tasks[i].CriterionIDs {
+			if next, ok := renumbered[id]; ok {
+				ids = append(ids, next)
 			}
 		}
-		line := parsed.taskLines[i]
-		cells := strings.Split(parsed.lines[line], "|")
-		for j, id := range strings.Split(cells[4], ",") {
-			if replacement := replacements[editedText(id)]; replacement != "" {
-				parts := strings.Split(cells[4], ",")
-				parts[j] = " " + replacement + " "
-				cells[4] = strings.Join(parts, ",")
-			}
+		if slices.Equal(ids, parsed.Story.Tasks[i].CriterionIDs) {
+			continue
 		}
-		parsed.lines[line] = strings.Join(cells, "|")
+		parsed.Story.Tasks[i].CriterionIDs = ids
+		cells := strings.Split(parsed.lines[parsed.taskLines[i]], "|")
+		if len(cells) > 4 {
+			cells[4] = " " + strings.Join(ids, ", ") + " "
+			parsed.lines[parsed.taskLines[i]] = strings.Join(cells, "|")
+		}
 	}
-	if err := parsed.Story.Validate(scope); err != nil {
-		return ReconciledStory{}, fmt.Errorf("pending: story structure needs clarification: %w", err)
-	}
-	return ReconciledStory{Story: parsed.Story, Body: strings.Join(parsed.lines, "\n"), RetiredIDs: retired, PresentationOnly: EquivalentTypedStory(prior, parsed.Story)}, nil
+	return parsed.Story, strings.Join(parsed.lines, "\n"), nil
 }
 
 // EquivalentTypedStory proves only whitespace and item-order equivalence. It

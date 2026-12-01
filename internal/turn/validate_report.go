@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/cloudvane/litefactory/internal/report"
 	"github.com/cloudvane/litefactory/internal/store"
 )
 
@@ -34,7 +35,7 @@ func renderValidateReport(st ValidateState, notice string) string {
 	case !st.Green:
 		light, word = lightRed, "red"
 	}
-	fmt.Fprintf(&b, "%s **Validate: %s** · commit `%s`\n\n", light, word, short(st.Commit))
+	fmt.Fprintf(&b, "%s **Validate: %s** · commit `%s`\n\n", light, word, report.ShortCommit(st.Commit))
 	b.WriteString(validateHeadline(st) + "\n")
 
 	if len(st.Failures) > 0 && st.Suite.Outcome != store.SuitePassed {

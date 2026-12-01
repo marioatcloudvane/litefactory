@@ -328,13 +328,6 @@ func clipRunes(text string, limit int) string {
 	return string(r[:limit-1]) + "…"
 }
 
-func short(sha string) string {
-	if len(sha) > 12 {
-		return sha[:12]
-	}
-	return sha
-}
-
 // revision is a short digest of everything the report shows. It changes when
 // anything the owner sees changes, so an unchanged report is not edited.
 func (s ValidateState) revision() string {

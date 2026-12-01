@@ -66,7 +66,8 @@ func TestEngineeringCompletesWithoutAcceptanceAndReleasesDependencies(t *testing
 	ref, err := naming.ParseRef(f.session.TaskRef)
 	mustProgress(t, err)
 	in := harness.PromptInput{Mode: "implement", Ref: ref, RunOrdinal: 1}
-	mustProgress(t, prepareApprovedContext(t.Context(), f.opts, &in, runID))
+	_, err = prepareApprovedContext(t.Context(), f.opts, &in, runID)
+	mustProgress(t, err)
 	if len(in.ApprovedStories.CompletedDependencies) != 1 || !in.ApprovedStories.Stories[0].EngineeringComplete {
 		t.Fatal("engineering did not release dependency")
 	}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/cloudvane/litefactory/internal/github"
 	"github.com/cloudvane/litefactory/internal/graphexec"
+	"github.com/cloudvane/litefactory/internal/report"
 	"github.com/cloudvane/litefactory/internal/store"
 )
 
@@ -116,7 +117,7 @@ func (h ValidatePushActivity) execute(ctx context.Context, opts Options, req Act
 	if head, ok, err := r.headMatches(ctx); err != nil {
 		return ActivityResult{Diagnostic: err.Error()}, err
 	} else if !ok {
-		why := fmt.Sprintf("The branch head moved to %s; the displayed delivery commit is %s. Nothing was pushed.", short(head), short(commit))
+		why := fmt.Sprintf("The branch head moved to %s; the displayed delivery commit is %s. Nothing was pushed.", report.ShortCommit(head), report.ShortCommit(commit))
 		for _, e := range []store.ValidateEffect{push, pr} {
 			if e.State == store.EffectIntent {
 				if err := r.settle(ctx, e, store.EffectFailed, map[string]any{}, why); err != nil {
@@ -219,7 +220,7 @@ func (r *validateRemote) openPR(ctx context.Context, e store.ValidateEffect) err
 		if err != nil {
 			return r.settle(ctx, e, store.EffectFailed, map[string]any{}, err.Error())
 		}
-		authorization := fmt.Sprintf("Owner-authorized delivery of tested commit `%s` (tests: %s).\n\n", short(commit), r.st.Suite.Outcome)
+		authorization := fmt.Sprintf("Owner-authorized delivery of tested commit `%s` (tests: %s).\n\n", report.ShortCommit(commit), r.st.Suite.Outcome)
 		body, err := r.b.Delivery.Redactor.Apply(ctx, fmt.Sprintf("%s\nIssue %s.\n\n<!-- lf:validate-pr run=%d -->", authorization, r.target.Parent.display().Reference(), r.req.InstanceID), 65536)
 		if err != nil {
 			return r.settle(ctx, e, store.EffectFailed, map[string]any{}, err.Error())
@@ -235,7 +236,7 @@ func (r *validateRemote) openPR(ctx context.Context, e store.ValidateEffect) err
 		}
 	}
 	if pr.Head != commit {
-		return r.settle(ctx, e, store.EffectFailed, map[string]any{}, fmt.Sprintf("Pull request #%d is at head %s, not the displayed delivery commit %s.", pr.Number, short(pr.Head), short(commit)))
+		return r.settle(ctx, e, store.EffectFailed, map[string]any{}, fmt.Sprintf("Pull request #%d is at head %s, not the displayed delivery commit %s.", pr.Number, report.ShortCommit(pr.Head), report.ShortCommit(commit)))
 	}
 	return r.settle(ctx, e, store.EffectSucceeded, validateEffectResult{Number: pr.Number, Head: pr.Head}, "")
 }
@@ -277,10 +278,10 @@ func (h ValidateMergeActivity) execute(ctx context.Context, opts Options, req Ac
 	if head, ok, err := r.headMatches(ctx); err != nil {
 		return ActivityResult{Diagnostic: err.Error()}, err
 	} else if !ok {
-		return done(map[string]any{"acted": false, "stale": true}, r.settle(ctx, e, store.EffectFailed, map[string]any{}, fmt.Sprintf("The branch head moved to %s; the confirmed head is %s. Nothing was merged.", short(head), short(pr.Head))))
+		return done(map[string]any{"acted": false, "stale": true}, r.settle(ctx, e, store.EffectFailed, map[string]any{}, fmt.Sprintf("The branch head moved to %s; the confirmed head is %s. Nothing was merged.", report.ShortCommit(head), report.ShortCommit(pr.Head))))
 	}
 	if current.Head != pr.Head {
-		return done(map[string]any{"acted": false, "stale": true}, r.settle(ctx, e, store.EffectFailed, map[string]any{}, fmt.Sprintf("Pull request #%d is at head %s, not the confirmed %s. Nothing was merged.", pr.Number, short(current.Head), short(pr.Head))))
+		return done(map[string]any{"acted": false, "stale": true}, r.settle(ctx, e, store.EffectFailed, map[string]any{}, fmt.Sprintf("Pull request #%d is at head %s, not the confirmed %s. Nothing was merged.", pr.Number, report.ShortCommit(current.Head), report.ShortCommit(pr.Head))))
 	}
 	observed, mergeErr, readErr := reconcileDeliveryMerge(ctx, r.b.Delivery.code(), r.target.Repo, pr.Number, pr.Head)
 	if readErr != nil {
@@ -302,7 +303,7 @@ func (h ValidateMergeActivity) execute(ctx context.Context, opts Options, req Ac
 
 func mergeSettled(ctx context.Context, r *validateRemote, e store.ValidateEffect, current github.DeliveryPR, pr validateEffectResult) (ActivityResult, error) {
 	if current.Head != "" && current.Head != pr.Head {
-		return done(map[string]any{"acted": true}, r.settle(ctx, e, store.EffectFailed, map[string]any{}, fmt.Sprintf("Pull request #%d merged at %s, not the confirmed head %s.", pr.Number, short(current.Head), short(pr.Head))))
+		return done(map[string]any{"acted": true}, r.settle(ctx, e, store.EffectFailed, map[string]any{}, fmt.Sprintf("Pull request #%d merged at %s, not the confirmed head %s.", pr.Number, report.ShortCommit(current.Head), report.ShortCommit(pr.Head))))
 	}
 	return done(map[string]any{"acted": true, "merged": true}, r.settle(ctx, e, store.EffectSucceeded, validateEffectResult{Number: pr.Number, Head: pr.Head, MergeSHA: current.MergeSHA}, ""))
 }
@@ -350,7 +351,7 @@ func (h ValidateCloseActivity) execute(ctx context.Context, opts Options, req Ac
 	if head, ok, err := r.headMatches(ctx); err != nil {
 		return ActivityResult{Diagnostic: err.Error()}, err
 	} else if !ok {
-		if err := r.settle(ctx, e, store.EffectFailed, map[string]any{}, fmt.Sprintf("The branch head moved to %s; the confirmed head is %s. Nothing was closed.", short(head), short(r.st.Commit))); err != nil {
+		if err := r.settle(ctx, e, store.EffectFailed, map[string]any{}, fmt.Sprintf("The branch head moved to %s; the confirmed head is %s. Nothing was closed.", report.ShortCommit(head), report.ShortCommit(r.st.Commit))); err != nil {
 			return ActivityResult{}, err
 		}
 		return validateJSONResult("open", map[string]any{"acted": false, "stale": true})

@@ -16,6 +16,7 @@ import (
 	"github.com/cloudvane/litefactory/internal/graphexec"
 	"github.com/cloudvane/litefactory/internal/harness"
 	"github.com/cloudvane/litefactory/internal/naming"
+	"github.com/cloudvane/litefactory/internal/report"
 	"github.com/cloudvane/litefactory/internal/store"
 	"github.com/cloudvane/litefactory/internal/teamsource"
 )
@@ -301,7 +302,7 @@ func (h *validateHost) publish(ctx context.Context, commit, expectedHead string)
 		return err
 	}
 	if head != commit {
-		return fmt.Errorf("the task worktree is at %s, not at the tested commit %s", shortSHA(head), shortSHA(commit))
+		return fmt.Errorf("the task worktree is at %s, not at the tested commit %s", report.ShortCommit(head), report.ShortCommit(commit))
 	}
 	if expectedHead == "" {
 		return errors.New("the feature branch is missing on the remote; nothing is pushed")
@@ -331,7 +332,7 @@ func (h *validateHost) advanceStory(ctx context.Context, branch, commit string) 
 		return false, err
 	}
 	if head != commit {
-		return false, fmt.Errorf("the task worktree is at %s, not at the tested commit %s", shortSHA(head), shortSHA(commit))
+		return false, fmt.Errorf("the task worktree is at %s, not at the tested commit %s", report.ShortCommit(head), report.ShortCommit(commit))
 	}
 	release, err := h.opts.CloneGate.Acquire(ctx, h.repo.Path)
 	if err != nil {

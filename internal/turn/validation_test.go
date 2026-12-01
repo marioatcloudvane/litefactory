@@ -108,7 +108,8 @@ func TestManagedValidateContextPreservesSnapshotAndChecks(t *testing.T) {
 	ref, err := naming.ParseRef(f.session.TaskRef)
 	mustProgress(t, err)
 	in := harness.PromptInput{Mode: "validate", Ref: ref}
-	mustProgress(t, prepareApprovedContext(t.Context(), f.opts, &in, runID))
+	_, err = prepareApprovedContext(t.Context(), f.opts, &in, runID)
+	mustProgress(t, err)
 	s := in.Validation.Stories[0]
 	if s.Snapshot != e.Evidence.ImplementationDigest || s.EvidenceStatus != "satisfied" || !reflect.DeepEqual(s.Evidence, e.Evidence) {
 		t.Fatal("retained facts lost")
