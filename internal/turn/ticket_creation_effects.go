@@ -7,22 +7,19 @@ import (
 	"log/slog"
 
 	"github.com/cloudvane/litefactory/internal/github"
-	"github.com/cloudvane/litefactory/internal/linear"
 	"github.com/cloudvane/litefactory/internal/redact"
 	"github.com/cloudvane/litefactory/internal/store"
 	"github.com/cloudvane/litefactory/internal/ticket"
 )
 
-// creationDifference names the first field in which a created issue differs
-// from the prepared creation, or returns "" when it correlates.
-func creationDifference(s ticket.Snapshot, uuid, title, body, representation string, publisher ticket.Identity) string {
+// creationDifference names the first identity field in which a created issue
+// differs from the prepared creation, or returns "" when it correlates. A
+// creation correlates by its UUID and publisher only, never by title or body:
+// the tracker stores Markdown in its own form and is the source of truth (#1584).
+func creationDifference(s ticket.Snapshot, uuid, representation string, publisher ticket.Identity) string {
 	switch {
 	case s.Ref.Identity.RemoteID != uuid:
 		return "uuid"
-	case s.Title != title:
-		return "title"
-	case !linear.ContentEquivalent(body, s.Body):
-		return "body"
 	case s.Representation != representation:
 		return "representation"
 	case !s.Author.Identity.Equal(publisher):
@@ -93,8 +90,8 @@ func (b *TicketPublicationBridge) publishEffect(ctx context.Context, key string,
 	if err != nil {
 		return ticket.Reply{}, err
 	}
-	if reply.Identity.RemoteID != prepared.CreationUUID || reply.Body != prepared.AuthoredContent || reply.Representation != prepared.Representation || !reply.Author.Identity.Equal(bound.Actor) {
-		return ticket.Reply{}, &ticket.Failure{Kind: ticket.Uncertain, Operation: "publication correlation", Cause: errors.New("reply UUID or authored content differs")}
+	if reply.Identity.RemoteID != prepared.CreationUUID || reply.Representation != prepared.Representation || !reply.Author.Identity.Equal(bound.Actor) {
+		return ticket.Reply{}, &ticket.Failure{Kind: ticket.Uncertain, Operation: "publication correlation", Cause: errors.New("reply UUID or publisher differs")}
 	}
 	if err = b.db.ConfirmTicketEffectRepresentation(ctx, key, reply.ProviderBody); err != nil {
 		return ticket.Reply{}, &ticket.Failure{Kind: ticket.Uncertain, Operation: "retain publication representation", Cause: err}
@@ -168,7 +165,7 @@ func (b *TicketWorkflowBridge) RecoverCommentEffect(ctx context.Context, key str
 	if err != nil {
 		return github.Comment{}, true, err
 	}
-	if reply.Identity.RemoteID != prepared.CreationUUID || reply.Body != prepared.AuthoredContent || reply.Representation != prepared.Representation || (bound.Actor != (ticket.Identity{}) && !reply.Author.Identity.Equal(bound.Actor)) {
+	if reply.Identity.RemoteID != prepared.CreationUUID || reply.Representation != prepared.Representation || (bound.Actor != (ticket.Identity{}) && !reply.Author.Identity.Equal(bound.Actor)) {
 		return github.Comment{}, true, errors.New("exact reply correlation did not confirm publication")
 	}
 	if err = b.DB.ConfirmTicketEffectRepresentation(ctx, key, reply.ProviderBody); err != nil {
@@ -229,11 +226,9 @@ func (b *TicketPlanBridge) CreateIssueEffect(ctx context.Context, key string, re
 	if err != nil {
 		return github.Issue{}, err
 	}
-	if field := creationDifference(snapshot, p.CreationUUID, title.String(), body.String(), p.Representation, b.Bot); field != "" {
-		// Only the field name is logged here; the Linear client logs the
-		// bounded, redacted content difference itself.
+	if field := creationDifference(snapshot, p.CreationUUID, p.Representation, b.Bot); field != "" {
 		slog.WarnContext(ctx, "linear creation correlation differs", "effect", key, "field", field)
-		return github.Issue{}, &ticket.Failure{Kind: ticket.Uncertain, Operation: "creation correlation", Cause: fmt.Errorf("created issue UUID, content or publisher differs (%s)", field)}
+		return github.Issue{}, &ticket.Failure{Kind: ticket.Uncertain, Operation: "creation correlation", Cause: fmt.Errorf("created issue UUID or publisher differs (%s)", field)}
 	}
 	if err = b.DB.ConfirmTicketEffectRepresentation(ctx, key, snapshot.Title+"\n"+snapshot.ProviderBody); err != nil {
 		return github.Issue{}, &ticket.Failure{Kind: ticket.Uncertain, Operation: "retain creation representation", Cause: err}
@@ -300,7 +295,7 @@ func (b *TicketPlanBridge) recoverIssueEffect(ctx context.Context, key string, r
 	if snapshot.Ref.Locator != locator {
 		return github.Issue{}, errors.New("exact issue creation correlation did not confirm publication (locator)")
 	}
-	if field := creationDifference(snapshot, prepared.CreationUUID, title, body, prepared.Representation, bound.Actor); field != "" {
+	if field := creationDifference(snapshot, prepared.CreationUUID, prepared.Representation, bound.Actor); field != "" {
 		slog.WarnContext(ctx, "linear creation correlation differs", "effect", key, "field", field)
 		return github.Issue{}, fmt.Errorf("exact issue creation correlation did not confirm publication (%s)", field)
 	}

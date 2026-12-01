@@ -85,16 +85,14 @@ func (t bugLinearTarget) locator(f store.BugFiling, key string) ticket.Locator {
 	return ticket.Locator{Provider: ticket.Linear, Origin: t.origin, Container: f.Destination, Key: key}
 }
 
-// linearDifference names the first field in which a read-back issue differs
-// from the prepared creation, or returns "" when it correlates.
-func linearDifference(s ticket.Snapshot, uuid string, f store.BugFiling, representation string, publisher ticket.Identity) string {
+// linearDifference names the first identity field in which a created issue
+// differs from the prepared creation, or returns "" when it correlates. It
+// correlates by creation UUID and publisher only, never by title or body: Linear
+// stores Markdown in its own form and is the source of truth (#1584).
+func linearDifference(s ticket.Snapshot, uuid, representation string, publisher ticket.Identity) string {
 	switch {
 	case s.Ref.Identity.RemoteID != uuid:
 		return "uuid"
-	case s.Title != f.Title:
-		return "title"
-	case !linear.ContentEquivalent(f.Body, s.Body):
-		return "body"
 	case s.Representation != representation:
 		return "representation"
 	case !s.Author.Identity.Equal(publisher):
@@ -206,7 +204,7 @@ func (p *bugFilingProcessor) createLinear(ctx context.Context, f store.BugFiling
 	var failure *ticket.Failure
 	switch {
 	case createErr == nil:
-		if field := linearDifference(snapshot, prep.CreationUUID, f, prep.Representation, t.publisher); field != "" {
+		if field := linearDifference(snapshot, prep.CreationUUID, prep.Representation, t.publisher); field != "" {
 			uncertain(fmt.Sprintf("%s (%s)", bugReasonMismatch, field))
 		} else if e := p.adoptLinear(ctx, &next, snapshot, prep); e != nil {
 			uncertain(bugReasonMismatch)
@@ -243,7 +241,7 @@ func (p *bugFilingProcessor) checkLinear(ctx context.Context, f store.BugFiling,
 	case s.Ref.Locator != locator:
 		next.Reason = "an issue carries this bug's id but is not in the expected place"
 	default:
-		if field := linearDifference(s, prep.CreationUUID, f, prep.Representation, t.publisher); field != "" {
+		if field := linearDifference(s, prep.CreationUUID, prep.Representation, t.publisher); field != "" {
 			next.Reason = "an issue carries this bug's id but differs (" + field + ")"
 		} else if e := p.adoptLinear(ctx, next, s, prep); e != nil {
 			next.Reason = bugReasonLinearUnreached
@@ -254,7 +252,7 @@ func (p *bugFilingProcessor) checkLinear(ctx context.Context, f store.BugFiling,
 func linearLabelled(s ticket.Snapshot) bool { return slices.Contains(s.Labels, bugLabel) }
 
 // labelLinear confirms the bug label set at creation, or adds the mapped
-// label by ID with readback. It never creates a label and never refiles.
+// label by ID. It never creates a label and never refiles.
 func (p *bugFilingProcessor) labelLinear(ctx context.Context, f store.BugFiling) error {
 	if !f.NextCheckAt.IsZero() && p.clock().Before(f.NextCheckAt) {
 		return nil
