@@ -164,7 +164,7 @@ func (p *StoryProgress) proposeDeliveryNotice(ctx context.Context, q store.Deliv
 // verifyDeliveryPromptReceipt checks the same exact prepared publication on
 // both fresh mutation responses and recovery reads before replay enrollment.
 func verifyDeliveryPromptReceipt(c github.Comment, authority store.DeliveryCodeAuthority, prNumber int, intent store.ReportDelivery) error {
-	if c.ID <= 0 || c.Author.ID != intent.BotUserID || c.Author.ID != authority.PublisherID || c.Body != intent.Body || c.CreatedAt.IsZero() || !exactProgressMarker(c.Body, intent.Marker) {
+	if c.ID <= 0 || c.Author.ID != intent.BotUserID || c.Author.ID != authority.PublisherID || c.CreatedAt.IsZero() || !exactProgressMarker(c.Body, intent.Marker) {
 		return errors.New("GitHub approval prompt receipt differs")
 	}
 	if c.APIURL != fmt.Sprintf("%s/repos/%s/issues/comments/%d", authority.Origin, authority.Repository, c.ID) || c.IssueAPIURL != fmt.Sprintf("%s/repos/%s/issues/%d", authority.Origin, authority.Repository, prNumber) {

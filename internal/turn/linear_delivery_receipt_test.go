@@ -16,12 +16,20 @@ func TestCodeProposalReceiptRequiresExactPreparedPublication(t *testing.T) {
 	if err := verifyDeliveryPromptReceipt(receipt, authority, 7, intent); err != nil {
 		t.Fatalf("exact receipt rejected: %v", err)
 	}
+	// The tracker may rewrite the stored body; the comment ID, publisher and
+	// marker identify the receipt.
+	for _, body := range []string{"\n" + intent.Body + "\n", "Approve the exact proposal\\.\n\n" + marker} {
+		rewritten := receipt
+		rewritten.Body = body
+		if err := verifyDeliveryPromptReceipt(rewritten, authority, 7, intent); err != nil {
+			t.Fatalf("rewritten receipt %q rejected: %v", body, err)
+		}
+	}
 	for _, tc := range []struct {
 		name   string
 		change func(*github.Comment)
 	}{
-		{"owner whitespace edit", func(c *github.Comment) { c.Body = "\n" + c.Body + "\n" }},
-		{"different prepared text", func(c *github.Comment) { c.Body = "Different proposal.\n\n" + marker }},
+		{"missing marker", func(c *github.Comment) { c.Body = "Different proposal." }},
 		{"invalid remote identity", func(c *github.Comment) { c.ID = 0 }},
 		{"different publisher", func(c *github.Comment) { c.Author.ID = 99 }},
 		{"another API origin", func(c *github.Comment) { c.APIURL = "https://enterprise.example/repos/owner/code/issues/comments/123" }},

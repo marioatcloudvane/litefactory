@@ -76,7 +76,7 @@ func TestReportDeliveryAssessmentSurvivesReceiptLossAndReadinessChange(t *testin
 }
 
 func TestReportDeliveryHTTPRecoveryRejectsUntrustedReceipts(t *testing.T) {
-	for _, name := range []string{"wrong author", "wrong destination", "conflicting body", "equivalent duplicates"} {
+	for _, name := range []string{"wrong author", "wrong destination", "rewritten body", "equivalent duplicates"} {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture(t, newStubRunner(func(context.Context, harness.Request) (*harness.RunResult, error) {
 				return nil, errors.New("not executed")
@@ -105,7 +105,8 @@ func TestReportDeliveryHTTPRecoveryRejectsUntrustedReceipts(t *testing.T) {
 				forge.posts[0].authorID = 123
 			case "wrong destination":
 				forge.posts[0].htmlURL = "https://github.com/other/repo/issues/1#issuecomment-5001"
-			case "conflicting body":
+			case "rewritten body":
+				// The tracker rewrote the stored Markdown; marker and author still match.
 				forge.posts[0].body = "changed content\n" + forge.posts[0].body
 			case "equivalent duplicates":
 				duplicate := forge.posts[0]
@@ -114,7 +115,7 @@ func TestReportDeliveryHTTPRecoveryRejectsUntrustedReceipts(t *testing.T) {
 			}
 			forge.mu.Unlock()
 			recovered, err := newReporter(t, f, forge, stubRenderer{err: errors.New("must retain original bytes")}).ReportReply(t.Context(), request)
-			if name == "equivalent duplicates" {
+			if name == "equivalent duplicates" || name == "rewritten body" {
 				if err != nil || recovered.CommentID != posted.CommentID || watermark(t, f) != 22 {
 					t.Fatalf("equivalent receipt not selected: %+v %v", recovered, err)
 				}

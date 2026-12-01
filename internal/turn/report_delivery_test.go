@@ -146,7 +146,7 @@ func TestReportDeliveryHiddenReceiptIsRepostedOnce(t *testing.T) {
 // keeps the delivery uncertain and never authorizes a repost; a genuine
 // absence reposts exactly once.
 func TestReportDeliveryUntrustedMarkerCommentBlocksRepost(t *testing.T) {
-	for _, name := range []string{"wrong author", "wrong destination", "conflicting body", "genuine absence"} {
+	for _, name := range []string{"wrong author", "wrong destination", "genuine absence"} {
 		t.Run(name, func(t *testing.T) {
 			f, forge, reporter, trigger, delivery := failedRunReport(t, func(forge *fakeForge) { forge.failWith(http.StatusInternalServerError) })
 			forge.mu.Lock()
@@ -157,8 +157,6 @@ func TestReportDeliveryUntrustedMarkerCommentBlocksRepost(t *testing.T) {
 				planted.authorID = 123
 			case "wrong destination":
 				planted.htmlURL = "https://github.com/other/repo/issues/1#issuecomment-4000"
-			case "conflicting body":
-				planted.body = "changed content\n" + delivery.Body
 			}
 			if name != "genuine absence" {
 				forge.posts = append(forge.posts, planted)

@@ -93,9 +93,12 @@ func TestTicketNoticeHistoricalReceiptAndPredispatchFailure(t *testing.T) {
 					t.Fatalf("retry lost unsent dispatch: %d %v", neutral.posts, err)
 				}
 			}
-			neutral.reply.Body = "changed remote content\n" + marker
-			if err = post(); err == nil {
-				t.Fatal("altered notice accepted")
+			// The tracker may rewrite the stored body; the marker and bot author
+			// still identify the notice, so it is neither rejected nor resent.
+			sent := neutral.posts
+			neutral.reply.Body = "rewritten remote content\n" + marker
+			if err = post(); err != nil || neutral.posts != sent {
+				t.Fatalf("rewritten notice not recognised: %d %v", neutral.posts, err)
 			}
 		})
 	}

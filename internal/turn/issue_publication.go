@@ -130,7 +130,7 @@ func (s *IssuePublicationService) HandleComment(ctx context.Context, requestID s
 			var published github.Comment
 			published, err = postCommentEffect(ctx, s.forge, "comment:"+hex.EncodeToString(digest[:]), s.repo, q.IssueNumber, body)
 			if err == nil {
-				if published.ID < 1 || published.Author.ID != s.botID || published.Body != op.Body {
+				if published.ID < 1 || published.Author.ID != s.botID {
 					err = errors.New("comment POST identity not confirmed")
 				} else {
 					err = s.db.ConfirmCommentOperation(ctx, op, published.ID)

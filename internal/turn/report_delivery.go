@@ -330,7 +330,7 @@ func (r *Reporter) recoverDeliveryReceipt(ctx context.Context, delivery store.Re
 			if err != nil {
 				return github.Comment{}, err
 			}
-			if comment.Author.ID != delivery.BotUserID || comment.Body != delivery.Body || !r.commentAtDestination(ctx, comment, destination) {
+			if comment.Author.ID != delivery.BotUserID || !r.commentAtDestination(ctx, comment, destination) {
 				return github.Comment{}, ErrReportReceiptUncertain
 			}
 			return comment, nil
@@ -342,7 +342,10 @@ func (r *Reporter) recoverDeliveryReceipt(ctx context.Context, delivery store.Re
 	}
 	var lowest int64
 	var receipt github.Comment
-	conflict, untrusted := false, false
+	untrusted := false
+	// The delivery marker plus the bot author identifies the factory's own
+	// comment. The body is not compared: trackers such as Linear rewrite
+	// Markdown when they store it.
 	for _, comment := range comments {
 		if !strings.Contains(comment.Body, delivery.Marker) {
 			continue
@@ -353,17 +356,10 @@ func (r *Reporter) recoverDeliveryReceipt(ctx context.Context, delivery store.Re
 			untrusted = true
 			continue
 		}
-		if comment.Body != delivery.Body {
-			conflict = true
-			continue
-		}
 		if lowest == 0 || comment.ID < lowest {
 			lowest = comment.ID
 			receipt = comment
 		}
-	}
-	if conflict {
-		return github.Comment{}, fmt.Errorf("%w: matching delivery identity has conflicting remote content", ErrReportReceiptUncertain)
 	}
 	if lowest == 0 && untrusted {
 		return github.Comment{}, fmt.Errorf("%w: delivery marker found only on untrusted comments", ErrReportReceiptUncertain)

@@ -149,7 +149,7 @@ func (r *Reporter) AcknowledgeStoryRefinement(ctx context.Context, ref naming.Re
 		if verified, qualified := verifiedCommentDestination(ctx, r.forge, comment, destination); qualified && !verified {
 			continue
 		}
-		if recovered != 0 || comment.ID < 1 || comment.Body != prepared.PreparedBody {
+		if recovered != 0 || comment.ID < 1 {
 			return fmt.Errorf("ambiguous story acknowledgement recovery")
 		}
 		recovered = comment.ID

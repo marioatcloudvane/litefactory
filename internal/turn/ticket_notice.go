@@ -78,7 +78,7 @@ func (b *TicketPublicationBridge) PostNotice(ctx context.Context, marker, parent
 		return github.Comment{}, &ticket.Failure{Kind: ticket.Uncertain, Operation: "ticket notice reconciliation", Cause: cause}
 	}
 	confirm := func(reply ticket.Reply) (github.Comment, error) {
-		if reply.Ticket.Locator != snapshot.Ref.Locator || !reply.Ticket.Equal(snapshot.Ref) || !reply.Author.Identity.Equal(actor) || reply.Body != debt.Body || !exactProgressMarker(reply.Body, marker) {
+		if reply.Ticket.Locator != snapshot.Ref.Locator || !reply.Ticket.Equal(snapshot.Ref) || !reply.Author.Identity.Equal(actor) || !exactProgressMarker(reply.Body, marker) {
 			return uncertain(store.ErrTicketIdentityConflict)
 		}
 		out, e := compatibilityReply(ctx, b.db, reply, snapshot.Ref)
@@ -111,7 +111,7 @@ func (b *TicketPublicationBridge) PostNotice(ctx context.Context, marker, parent
 		if !exactProgressMarker(reply.Body, marker) {
 			continue
 		}
-		if reply.Ticket.Locator != snapshot.Ref.Locator || !reply.Ticket.Equal(snapshot.Ref) || !reply.Author.Identity.Equal(actor) || reply.Body != debt.Body || (debt.ReplyID != "" && reply.Identity.RemoteID != debt.ReplyID) || match != nil {
+		if reply.Ticket.Locator != snapshot.Ref.Locator || !reply.Ticket.Equal(snapshot.Ref) || !reply.Author.Identity.Equal(actor) || (debt.ReplyID != "" && reply.Identity.RemoteID != debt.ReplyID) || match != nil {
 			return uncertain(store.ErrTicketIdentityConflict)
 		}
 		match = reply
