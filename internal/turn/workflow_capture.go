@@ -39,6 +39,9 @@ func capturedWorkflow(ctx context.Context, o Options, req Request, workflow agen
 	saved, err := o.DB.WorkflowCaptureForAdmission(ctx, req.SessionID, req.Trigger.CommentID, string(workflow))
 	if err == nil {
 		definition, restoreErr := restoreWorkflow(ctx, o.DB, saved, workflow, specs)
+		if moved := repinAtNodeBoundary(ctx, o, req, session, repo, workflow, specs, saved, restoreErr); moved != nil {
+			definition, restoreErr = moved, nil
+		}
 		if restoreErr == nil {
 			if err := admitDenySelections(o, definition.Profile); err != nil {
 				return fail(err)
@@ -57,46 +60,55 @@ func capturedWorkflow(ctx context.Context, o Options, req Request, workflow agen
 	} else if !errors.Is(err, store.ErrNotFound) || errors.Is(err, store.ErrGraphInvariant) {
 		return fail(fmt.Errorf("refuse retained workflow: %w", err))
 	}
+	definition, err := installedWorkflow(ctx, o, session, repo, workflow, specs)
+	if err != nil {
+		return fail(err)
+	}
+	return definition, nil
+}
+
+// installedWorkflow reads and verifies the workflow package installed now.
+func installedWorkflow(ctx context.Context, o Options, session store.Session, repo store.Repo, workflow agent.Workflow, specs graphexec.Registry) (*teamsource.WorkflowDefinition, error) {
 	if o.WorkflowSource == nil {
-		return fail(errors.New("installed workflow source resolver is required"))
+		return nil, errors.New("installed workflow source resolver is required")
 	}
 	definition, err := o.WorkflowSource(ctx, repo, workflow, specs)
 	if err != nil {
-		return fail(err)
+		return nil, err
 	}
 	if definition == nil || definition.Profile == nil {
-		return fail(errors.New("linked installed workflow definition is missing"))
+		return nil, errors.New("linked installed workflow definition is missing")
 	}
 	if definition.Origin.Kind != "local" && definition.Origin.Kind != "fetched" {
-		return fail(errors.New("fresh workflow requires local or fetched installed provenance"))
+		return nil, errors.New("fresh workflow requires local or fetched installed provenance")
 	}
 	if definition.StackProfile != nil {
 		if err := admitStackProfile(ctx, o, session, repo, definition); err != nil {
-			return fail(err)
+			return nil, err
 		}
 	}
 	if err := store.ValidateWorkflowProvenance(store.WorkflowProvenance(definition.Origin)); err != nil {
-		return fail(err)
+		return nil, err
 	}
 	verified, err := teamsource.CaptureWorkflowIdentity(ctx, teamsource.RetainedFiles(definition.Files), definition.Origin.GraphFile, definition.Origin.Team, workflow, specs)
 	if err != nil {
-		return fail(err)
+		return nil, err
 	}
 	if verified.Digest != definition.Digest || verified.Profile.Digest != definition.Profile.Digest || len(verified.Files) != len(definition.Files) {
-		return fail(errors.New("installed workflow bytes or identity do not match capture"))
+		return nil, errors.New("installed workflow bytes or identity do not match capture")
 	}
 	verified.Origin = definition.Origin
 	verified.StackFresh = definition.StackProfile != nil
 	definition = verified
 	if err := admitDenySelections(o, definition.Profile); err != nil {
-		return fail(err)
+		return nil, err
 	}
 	total := len(definition.Origin.TeamConfig)
 	for _, raw := range definition.Files {
 		total += len(raw)
 	}
 	if total > teamsource.MaxSnapshotBytes {
-		return fail(errors.New("workflow and team.config raw capture exceed bounds"))
+		return nil, errors.New("workflow and team.config raw capture exceed bounds")
 	}
 	// Check serialization before definition retention or graph/provider execution.
 	raw, err := json.Marshal(definition.Files)
@@ -104,9 +116,58 @@ func capturedWorkflow(ctx context.Context, o Options, req Request, workflow agen
 		return nil, err
 	}
 	if len(raw) > 16<<20 {
-		return fail(errors.New("workflow serialized files exceed 16 MiB capture limit"))
+		return nil, errors.New("workflow serialized files exceed 16 MiB capture limit")
 	}
 	return definition, nil
+}
+
+// repinAtNodeBoundary moves a running instance onto the installed graph when
+// its next graph dispatch enters a node, so a deploy that changes a graph does
+// not strand the task on the old one. It acts only on a dispatch, only when
+// the installed topology differs or the retained graph no longer restores, and
+// never while a node attempt executes. A node the new graph lacks continues at
+// the new graph's start. It returns nil when the retained pin stays.
+func repinAtNodeBoundary(ctx context.Context, o Options, req Request, session store.Session, repo store.Repo, workflow agent.Workflow, specs graphexec.Registry, saved store.WorkflowCapture, restoreErr error) *teamsource.WorkflowDefinition {
+	if !store.IsGraphTrigger(req.Trigger.CommentID) || saved.TriggerID == req.Trigger.CommentID || o.WorkflowSource == nil {
+		return nil
+	}
+	keep := func(reason string, err error) *teamsource.WorkflowDefinition {
+		if o.Logger != nil {
+			o.Logger.WarnContext(ctx, "retained workflow graph kept", "workflow", workflow, "instance", saved.InstanceID, "reason", reason, "error", errors.Join(restoreErr, err))
+		}
+		return nil
+	}
+	installed, err := installedWorkflow(ctx, o, session, repo, workflow, specs)
+	if err != nil {
+		return keep("installed workflow unavailable", err)
+	}
+	topology, err := graphexec.SemanticDigest(installed.Profile)
+	if err != nil {
+		return keep("installed topology unavailable", err)
+	}
+	if restoreErr == nil && topology == saved.TopologyDigest {
+		return nil
+	}
+	instance, err := o.DB.GetGraphInstance(ctx, saved.InstanceID)
+	if err != nil {
+		return keep("instance unavailable", err)
+	}
+	node := instance.CurrentNode
+	if _, ok := installed.Profile.Node(node); !ok {
+		node = installed.Profile.Start
+	}
+	files, err := json.Marshal(installed.Files)
+	if err != nil {
+		return keep("capture unavailable", err)
+	}
+	_, err = o.DB.RepinGraphDispatch(ctx, store.GraphRepin{SessionID: req.SessionID, TriggerID: req.Trigger.CommentID, Team: installed.Profile.Team, Path: workflowGraphPath(installed), Digest: installed.Profile.Digest, TeamSnapshotDigest: installed.Digest, ProfileVersion: installed.Profile.ProfileVersion, Node: node, ContentDigest: installed.Digest, TopologyDigest: topology, Files: files, Provenance: store.WorkflowProvenance(installed.Origin)})
+	if err != nil {
+		return keep("repin refused", err)
+	}
+	if o.Logger != nil {
+		o.Logger.InfoContext(ctx, "workflow moved to the installed graph at the next node", "workflow", workflow, "instance", instance.ID, "from", instance.CurrentNode, "to", node)
+	}
+	return installed
 }
 
 // errObsoleteRetainedGraph marks a retained graph that no longer validates
