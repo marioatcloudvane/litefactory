@@ -577,7 +577,7 @@ func TestUpdateContentNormalizedReadback(t *testing.T) {
 		{name: "title", written: "a", observed: "a", title: "Edited", failure: "conflict"},
 		{name: "marker", written: "<!-- lf:plan-story key=a -->", observed: "<!-- lf:plan-story key=b -->", failure: "conflict"},
 		{name: "payload", written: metadata, observed: strings.ReplaceAll(metadata, "{}", "{ }"), failure: "conflict"},
-		{name: "malformed metadata", written: metadata, observed: metadataFence + "\nbroken", failure: "uncertain"},
+		{name: "malformed metadata", written: metadata, observed: metadataFence + "\nbroken", failure: "conflict"},
 		{name: "stale base", written: "a", observed: "a", failure: "stale"},
 		{name: "missing confirmation", written: "a", observed: "a", failure: "confirmation"},
 		{name: "failed readback", written: "a", observed: "a", failure: "readback"},

@@ -127,7 +127,11 @@ func (h *Handler) linear(w http.ResponseWriter, r *http.Request, body []byte) {
 
 // HTTP receipt is a hint, not durable observation or admission.
 func (h *Handler) linearOutcome(r *http.Request, outcome, reason string) {
-	h.log.WarnContext(r.Context(), "Linear webhook delivery answered",
+	level := slog.LevelDebug
+	if outcome == "rejected" {
+		level = slog.LevelWarn
+	}
+	h.log.Log(r.Context(), level, "Linear webhook delivery answered",
 		slog.String("subscription", clip(r.URL.Query().Get("subscription"))),
 		slog.String("outcome", outcome), slog.String("reason", reason))
 }

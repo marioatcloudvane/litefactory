@@ -1711,6 +1711,11 @@ func (d *Daemon) materialise(ctx context.Context, c *candidate, tickAt time.Time
 		} else if err = d.drainAffordable(ctx); err == nil {
 			fetched, err = d.discoveryIssue(ctx, c.forgeRepo, c.session.IssueNumber)
 		}
+		if errors.Is(err, ticket.ErrNotFound) {
+			// Deleted in the tracker: no later read can succeed, so stop polling.
+			c.log.WarnContext(ctx, "the tracker no longer has this issue; it is no longer polled", slog.Any("error", err))
+			return nil, d.db.ClearSessionNeedsPoll(ctx, c.session.ID)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("read %s#%d, which still needs a poll: %w",
 				c.forgeRepo, c.session.IssueNumber, err)

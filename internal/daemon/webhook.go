@@ -13,6 +13,7 @@ import (
 	"github.com/cloudvane/litefactory/internal/github"
 	"github.com/cloudvane/litefactory/internal/secrets"
 	"github.com/cloudvane/litefactory/internal/store"
+	"github.com/cloudvane/litefactory/internal/ticket"
 	"github.com/cloudvane/litefactory/internal/webhook"
 )
 
@@ -426,7 +427,13 @@ func (d *Daemon) webhookHints(ctx context.Context, byRepo map[int64]*repoQueue, 
 		}
 		if hint.ticketKey != "" {
 			if err := d.handoffOpaqueWebhook(readCtx, hint, q); err != nil {
-				q.log.WarnContext(ctx, "opaque webhook read deferred", slog.String("subscription", hint.selector), slog.Int64("connection_version_id", hint.versionID), slog.Any("error", err))
+				// An issue outside the project or team is expected traffic, not a fault.
+				level := slog.LevelWarn
+				var failure *ticket.Failure
+				if errors.As(err, &failure) && failure.Kind == ticket.Conflict {
+					level = slog.LevelDebug
+				}
+				q.log.Log(ctx, level, "opaque webhook read deferred", slog.String("subscription", hint.selector), slog.Int64("connection_version_id", hint.versionID), slog.Any("error", err))
 				if !d.scopedQuotaDeferred(readCtx, err) && ctx.Err() == nil {
 					d.webhook.hints.failed(hint)
 				}

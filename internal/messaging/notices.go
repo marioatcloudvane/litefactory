@@ -455,7 +455,7 @@ func (c *NoticeCollector) issueMetadata(ctx context.Context, ref naming.Ref, tit
 	issue, err := c.Issues.GetIssue(ctx, github.Repo{Owner: ref.Owner, Name: ref.Repo}, ref.Issue)
 	if err != nil {
 		if c.Logger != nil {
-			c.Logger.WarnContext(ctx, "chat notice issue title unavailable", slog.String("task", key), slog.Any("error", err))
+			c.Logger.DebugContext(ctx, "chat notice issue title unavailable", slog.String("task", key), slog.Any("error", err))
 		}
 		issue = github.Issue{}
 	}

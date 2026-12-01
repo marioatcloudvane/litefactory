@@ -316,7 +316,12 @@ func (d *Daemon) drainTicketObservations(ctx context.Context, byRepo map[int64]*
 		// version and generation tied to the observation, even for saved sources.
 		state, stateReason := "unavailable", "unavailable"
 		warnRejection := func(reason, disposition string, err error) {
-			q.log.WarnContext(ctx, "ticket observation admission rejected",
+			// A replaced connection or a closed issue is routine; only the rest is worth a warning.
+			level := slog.LevelWarn
+			if reason == "connection_disabled_or_replaced" || reason == "closed_unadmitted" {
+				level = slog.LevelDebug
+			}
+			q.log.Log(ctx, level, "ticket observation admission rejected",
 				slog.Int64("project_id", observation.RepoID),
 				slog.Int64("connection_version_id", observation.ConnectionVersionID),
 				slog.String("provider", string(observation.Provider)),
