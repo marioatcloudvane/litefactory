@@ -470,12 +470,15 @@ func (h PlanStoryActivity) apply(ctx context.Context, a PlanStoryAuthority, r gr
 			}
 			return record("observe", "conflict", "story was closed")
 		}
-		// The tracker is the source of truth (#1584): an update is owed unless an
-		// earlier attempt of this same request already landed, which its request
-		// marker on the story shows. The stored revision equal to the recorded one
-		// is the only owner-edit check; the write sets the whole content, so a
-		// retry after an uncertain update re-sends it.
-		if (r.Operation == "update" || bound) && (effectErr != nil || !planStoryCarriesRequest(child, a, d.Key, r)) {
+		// The tracker is the source of truth (#1584): the stored revision equal to
+		// the recorded one is the only owner-edit check. The write sets the whole
+		// content, so a retry after an uncertain update re-sends it while the
+		// story is unchanged. After an unconfirmed write, a changed story counts
+		// as that write only when it holds exactly the bytes sent; anything else
+		// is held, since adopting an owner edit as the factory's baseline would
+		// let the next draft overwrite it. No Markdown is normalised here.
+		unconfirmed := effectErr == nil && PlanIssueRevision(child.Title, child.Body) != priorRevision && child.Title == title && child.Body == body
+		if (r.Operation == "update" || bound) && !unconfirmed {
 			if PlanIssueRevision(child.Title, child.Body) != priorRevision {
 				return record("update", "conflict", "owner edits conflict with expected content revision")
 			}

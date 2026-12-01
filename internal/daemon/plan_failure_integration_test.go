@@ -811,7 +811,7 @@ func TestPlanFailureDaemon_OwnerReplyRunsFreshStoryDraft(t *testing.T) {
 			if scenario == "historical Linear readback" {
 				remote.historical = true
 				for _, effect := range []struct{ outcome, detail string }{
-					{"uncertain", "ticket: update content: conflict (recorded before #1584)"},
+					{"uncertain", "ticket: update content: conflict: content readback (recorded before #1584)"},
 					{"conflict", "owner edits conflict with expected content revision"},
 				} {
 					if err := f.db.AppendPlanStoryEffect(t.Context(), store.PlanStoryEffect{Parent: parent.TaskRef, RequestID: original.RequestID, Phase: "update", Outcome: effect.outcome, IssueID: 2000, IssueNumber: 200, Detail: effect.detail}); err != nil {
