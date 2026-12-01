@@ -13,7 +13,7 @@ import (
 // must run them inside its own transaction on the single connection.
 const (
 	retirementFamilySQL   = `WITH family AS (SELECT id, task_ref, lock_owner, state FROM sessions WHERE id=? OR (repo_id=? AND issue_number IN (SELECT issue_number FROM managed_stories WHERE parent_task=?))) `
-	retirementActivitySQL = `SELECT COUNT(*),MAX(finished_at),EXISTS(SELECT 1 FROM runs WHERE session_id IN (SELECT id FROM family) AND (finished_at IS NULL OR status IN ('running','prelaunch'))) OR EXISTS(SELECT 1 FROM family WHERE (COALESCE(lock_owner,'')<>'' AND id<>?) OR state='running') FROM runs WHERE session_id IN (SELECT id FROM family)`
+	retirementActivitySQL = `SELECT COUNT(*),MAX(finished_at),EXISTS(SELECT 1 FROM runs WHERE session_id IN (SELECT id FROM family) AND (finished_at IS NULL OR status IN ('running','prelaunch'))) OR EXISTS(SELECT 1 FROM graph_node_attempts a JOIN graph_instances gi ON gi.id=a.instance_id WHERE gi.session_id IN (SELECT id FROM family) AND a.status IN ('pending','running')) OR EXISTS(SELECT 1 FROM family WHERE (COALESCE(lock_owner,'')<>'' AND id<>?) OR state='running') FROM runs WHERE session_id IN (SELECT id FROM family)`
 	retirementPendingSQL  = `SELECT
  EXISTS(SELECT 1 FROM automatic_continuations WHERE session_id IN (SELECT id FROM family) AND status IN ('pending','reserved','running'))
  OR EXISTS(SELECT 1 FROM conflict_proposals WHERE session_id IN (SELECT id FROM family) AND status='pending')

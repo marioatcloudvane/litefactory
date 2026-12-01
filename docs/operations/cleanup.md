@@ -13,7 +13,7 @@ litefactory logs --all --grep retirement
 
 ## Automatic retirement
 
-The daemon performs daily conservative sweeps. It requires an authoritative closed-issue response, certain resource ownership and no conflicting active or required pending work. Errors or missing issues are not proof of closure. Shared children use parent resources and parent closure state.
+The daemon performs daily conservative sweeps. It requires an authoritative closed-issue response, certain resource ownership and no conflicting active or required pending work. Active work includes an open run and a pending or running graph step of the task or of a story sharing its checkout. Errors or missing issues are not proof of closure. Shared children use parent resources and parent closure state.
 
 Worktree retention defaults to 14 days, measured from the last completed run (including failures), or a valid creation time for a certainly owned task with no runs. Recent issue closure does not reset that age. Configure the policy through the [configuration reference](../configuration/config-yaml.md).
 
@@ -26,6 +26,22 @@ Each local or remote branch tip must be an ancestor of the fresh remote base bef
 Once the daemon has retired a closed task's worktree and branches, a separate daily pass can move that task's stored history (its database rows) into one compressed file under `archive/` in the factory home, then remove the rows and shrink the database. Only closed, fully retired tasks are archived; anything the daemon cannot prove is closed or safe is kept and logged as `kept` or `deferred`. Usage and cost records stay in the database when a task is archived, so the meter's totals do not drop; only their link to the workflow step is cleared.
 
 Archive files, and the run logs they cover, are deleted by the same daily pass after `settings.archive_retain_days` days (default 30; see the [configuration reference](../configuration/config-yaml.md)). If you need a task's logs or history for longer, copy them out before that time.
+
+## Clearing a backlog of stale worktrees
+
+Worktrees the daemon keeps pile up under the worktree roots (for example `~/.lf-worktrees/<repo>/task-<n>`). To clear an existing backlog, preview first; nothing below runs automatically:
+
+```sh
+litefactory task retire > retire-preview.tsv
+awk -F'\t' '$2 == "worktree" { print $4, $5, $1, $3 }' retire-preview.tsv | sort
+```
+
+- `would_remove`: the daemon removes it on its next sweep. `retention_not_expired`: it removes it once `worktree_retain_days` has passed. Leave both alone.
+- `issue_open`, `active_work`, `pending_effects`: the task is not finished; never remove these.
+- `local_files` or `local_commits_unpreserved`: the closed task left uncommitted files or commits that are on no pushed branch. Inspect the path (`git status --ignored` and `git log HEAD --not --remotes` inside it), push or copy what is worth keeping, then run `litefactory task clean '<task ref>'`. Use `--force` only after that.
+- A directory under a worktree root that no task lists is not factory-owned (or no longer recorded); leave it to its owner. `git worktree prune --dry-run` in the registered clone shows registrations whose directory is already gone.
+
+Never `rm -rf` a worktree directory: use `task clean` or `git worktree remove`, so the clone's registration goes with it.
 
 ## Explicit worktree removal
 
