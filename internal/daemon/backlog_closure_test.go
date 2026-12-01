@@ -14,6 +14,7 @@ import (
 	"github.com/cloudvane/litefactory/internal/daemon"
 	"github.com/cloudvane/litefactory/internal/github"
 	"github.com/cloudvane/litefactory/internal/store"
+	"github.com/cloudvane/litefactory/internal/ticket"
 )
 
 // Backlog reads run on the tick goroutine; mode confirmation reads run on
@@ -211,6 +212,28 @@ func TestUncertainBacklogObservationRetainsRetry(t *testing.T) {
 				t.Fatalf("admission leaked: %+v", got)
 			}
 		})
+	}
+}
+
+// A tracker that says the issue is gone (Linear "Entity not found") will never
+// answer differently, so the backlog flag retires instead of retrying hourly.
+func TestDeletedTrackerIssueRetiresBacklog(t *testing.T) {
+	f, g := closedBacklogFixture(t)
+	g.after = func(_ context.Context, _ int, issue github.Issue, _ error) (github.Issue, error) {
+		return issue, &ticket.Failure{Operation: "read", Kind: ticket.Unavailable, Cause: ticket.ErrNotFound}
+	}
+	result, err := f.tickErr()
+	if err := f.daemon.Quiesce(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.session().NeedsPoll || result.Dispatched != 0 || len(f.turns.calls()) != 0 {
+		t.Fatalf("deleted issue kept its backlog flag or ran work: %+v", result)
+	}
+	if strings.Contains(f.logs.String(), "could not materialise") {
+		t.Fatalf("deleted issue logged as a failure: %s", f.logs)
 	}
 }
 

@@ -1027,7 +1027,11 @@ func assertObservationWarning(t *testing.T, logs string, v store.ConnectionVersi
 		if json.Unmarshal([]byte(line), &entry) != nil || entry["reason"] != reason {
 			continue
 		}
-		for key, want := range map[string]any{"level": "WARN", "project_id": float64(v.RepoID), "connection_version_id": float64(v.ID), "provider": string(v.Provider), "origin": string(v.Origin), "ticket_id": ticketID, "generation": float64(1), "state": state, "state_reason": stateReason, "disposition": disposition} {
+		level := "WARN"
+		if reason == "connection_disabled_or_replaced" || reason == "closed_unadmitted" {
+			level = "DEBUG" // routine traffic
+		}
+		for key, want := range map[string]any{"level": level, "project_id": float64(v.RepoID), "connection_version_id": float64(v.ID), "provider": string(v.Provider), "origin": string(v.Origin), "ticket_id": ticketID, "generation": float64(1), "state": state, "state_reason": stateReason, "disposition": disposition} {
 			if entry[key] != want {
 				t.Errorf("%s = %v, want %v: %s", key, entry[key], want, line)
 			}

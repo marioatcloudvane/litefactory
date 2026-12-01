@@ -161,6 +161,13 @@ func TestLinearDeliveryOutcomes(t *testing.T) {
 			if status == 401 && response.Body.String() != "unauthorized\n" {
 				t.Fatal("authentication response changed")
 			}
+			if outcome != "rejected" {
+				// Answered deliveries are routine traffic: debug only.
+				if logs.Len() != 0 {
+					t.Fatalf("routine delivery logged above debug: %s", logs.String())
+				}
+				return
+			}
 			var row map[string]any
 			if err := json.Unmarshal([]byte(logs.String()), &row); err != nil {
 				t.Fatalf("expected exactly one log: %s: %v", logs.String(), err)

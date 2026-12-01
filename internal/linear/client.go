@@ -180,6 +180,10 @@ func (c *Client) query(ctx context.Context, operation, query string, variables a
 			if detail.Extensions.Code == "RATELIMITED" {
 				return &ticket.Failure{Operation: operation, Kind: kind, Cause: &ticket.RateLimitError{RetryAfter: quotaDelay(response.Header, time.Now())}}
 			}
+			// A deleted issue stays deleted: name it so callers can stop asking.
+			if !mutation && strings.Contains(strings.ToLower(detail.Message), "entity not found") {
+				return &ticket.Failure{Operation: operation, Kind: kind, Cause: ticket.ErrNotFound}
+			}
 			if !mutation && (detail.Extensions.Code == "INVALID_CURSOR" || strings.Contains(strings.ToLower(detail.Message), "invalid cursor")) {
 				return &ticket.Failure{Operation: operation, Kind: ticket.Refused, Cause: ticket.ErrInvalidCursor}
 			}

@@ -48,7 +48,7 @@ func (d *Daemon) inheritParentAgent(ctx context.Context, t *task) error {
 		writeErr = labels.AddIssueLabel(ctx, t.forgeRepo, t.issue.Number, label)
 	}
 	if writeErr != nil {
-		d.log.WarnContext(ctx, "could not write the parent's agent label to the story; using the parent's agent without it",
+		d.log.InfoContext(ctx, "could not write the parent's agent label to the story; using the parent's agent without it",
 			slog.String("task", t.forgeRepo.Ref(t.issue.Number).String()), slog.String("label", label), slog.Any("error", writeErr))
 	}
 	t.issue.Labels = append(t.issue.Labels, label)
