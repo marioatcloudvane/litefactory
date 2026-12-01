@@ -39,8 +39,8 @@ type preparation struct {
 	meterDB             *store.DB
 	resumeOnly          bool
 
-	validateScope func(context.Context) (string, error)
-	scopeDrift    string
+	validateScope func(context.Context) error
+	scopeNote     string
 	// acceptedOutcome and acceptedReason carry the accepted Implement result's
 	// own outcome (completed, incomplete or blocked) past the process outcome.
 	acceptedOutcome string
@@ -493,15 +493,18 @@ func prepare(
 	if err := prepareRefinementContext(ctx, opts, req, &promptInput); err != nil {
 		return nil, err
 	}
+	var scopeNote string
 	// A story worker's story comes from the Implement graph, not from a
 	// parent bundle or contract of its own story issue.
 	if !storyWorker && !req.preparationAssessment {
 		// The Validate repair agent writes under its own validate-repair
 		// grant; the managed read-only Validate context is for reviewers.
 		if req.ToolProfile != config.ValidateRepairProfile {
-			if err := prepareApprovedContext(ctx, opts, &promptInput, run.ID); err != nil {
+			note, err := prepareApprovedContext(ctx, opts, &promptInput, run.ID)
+			if err != nil {
 				return nil, err
 			}
+			scopeNote = note
 		}
 		if contract, contractErr := opts.DB.GetFeatureContract(ctx, ref.String()); contractErr == nil {
 			promptInput.SubmissionVersion = contract.SubmissionVersion
@@ -596,6 +599,7 @@ func prepare(
 		slog.Int("prompt_bytes", len(prompt)))
 
 	return &preparation{
+		scopeNote:        scopeNote,
 		stackGuidance:    retainedStackGuidance,
 		stackSetup:       !req.preparationAssessment && req.standaloneDefinition != nil && standaloneStackSetupAllowed(req),
 		researchInstance: req.researchInstance,

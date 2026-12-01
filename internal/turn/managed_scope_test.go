@@ -88,14 +88,6 @@ func TestFreezeNoticesRecoverOriginalRevisionAfterRestart(t *testing.T) {
 		t.Fatal("connected GitHub session without snapshot used global bot")
 	}
 	req := Request{Mode: agent.ModeImplement}
-	forge.issues[0].Body += "manual dependency edit"
-	if err := prepareManagedScope(ctx, o, req, ref); err == nil || !strings.Contains(err.Error(), "refresh and publish") {
-		t.Fatalf("manual edit bypassed Plan metadata validation: %v", err)
-	}
-	if forge.posts != 0 {
-		t.Fatal("invalid scope announced before approval")
-	}
-	forge.issues[0].Body = body
 	if err := prepareManagedScope(ctx, o, req, ref); err == nil {
 		t.Fatal("lost notice response allowed launch")
 	}

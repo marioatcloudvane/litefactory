@@ -118,7 +118,7 @@ func TestWorkflowCaptureBoundsCorruptionAndHistoricalReadability(t *testing.T) {
 	if _, err = db.GetWorkflowCapture(t.Context(), first.LaunchID); err == nil {
 		t.Fatal("changed retained files accepted")
 	}
-	if _, err = db.sql.ExecContext(t.Context(), `UPDATE research_launch_definitions SET files=?,provenance=NULL,files_digest=NULL WHERE id=?`, launch.Files, first.LaunchID); err != nil {
+	if _, err = db.sql.ExecContext(t.Context(), `UPDATE research_launch_definitions SET files=?,files_refs=NULL,provenance=NULL,files_digest=NULL WHERE id=?`, launch.Files, first.LaunchID); err != nil {
 		t.Fatal(err)
 	}
 	historical, err := db.GetWorkflowCapture(t.Context(), first.LaunchID)
