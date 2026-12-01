@@ -152,3 +152,27 @@ func TestGraphRepinNeverMovesAnExecutingNode(t *testing.T) {
 		t.Fatalf("store moved an executing node: %v", err)
 	}
 }
+
+// An owner comment between nodes of a re-pinned instance, with no open wait
+// and no executing node, resolves to the newest capture instead of refusing.
+func TestOwnerCommentAfterRepinUsesNewestCapture(t *testing.T) {
+	ctx := t.Context()
+	f, current, specs, old, dispatch := repinFixture(t, "report")
+	if _, err := capturedWorkflow(ctx, f.opts, dispatchRequest(f, dispatch), agent.WorkflowResearch, specs); err != nil {
+		t.Fatal(err)
+	}
+	newest, err := f.db.WorkflowCaptureForAdmission(ctx, f.session.ID, dispatch.TriggerID(), "research")
+	if err != nil || newest.InstanceID != old.Instance.ID || newest.ID == old.LaunchID {
+		t.Fatalf("no second capture after the repin: %+v %v", newest, err)
+	}
+	req := f.request()
+	req.Mode = agent.ModeResearch
+	saved, err := f.db.WorkflowCaptureForAdmission(ctx, f.session.ID, req.Trigger.CommentID, "research")
+	if err != nil || saved.ID != newest.ID {
+		t.Fatalf("owner comment did not resolve to the newest capture: %+v %v", saved, err)
+	}
+	definition, err := capturedWorkflow(ctx, f.opts, req, agent.WorkflowResearch, specs)
+	if err != nil || definition.Digest != current.Digest {
+		t.Fatalf("owner comment between nodes was refused: %v", err)
+	}
+}
