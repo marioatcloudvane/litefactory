@@ -43,7 +43,7 @@ The prompt opens with `# litefactory run NNNN of <task>` and a list of facts.
   complete successfully (see A previous run failed).
 - `Request`: present in infer mode; it says whether a comment or the issue body
   named no command.
-- `Scope`: `preparation only` means managed scope is not approved and frozen. The
+- `Scope`: `preparation only` means managed scope is not approved. The
   request is limited to preparation and reading. Preserve the original request,
   pending refinements and existing edits. Do not implement, freeze scope, save or
   publish changes.
