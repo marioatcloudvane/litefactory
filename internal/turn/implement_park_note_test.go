@@ -103,6 +103,7 @@ func TestImplementParkNoteLostResponseAndFailure(t *testing.T) {
 			defer cancel()
 			if lost {
 				forge.afterPost = cancel
+				forge.loseResponse = true
 			} else {
 				forge.failWith(503)
 			}
@@ -159,6 +160,7 @@ func TestImplementTimeoutParkRecoveryAfterInterruptedNotice(t *testing.T) {
 	intended := row.Revision + 1
 	ctx, cancel := context.WithCancel(t.Context())
 	forge.afterPost = cancel
+	forge.loseResponse = true
 	if err = RecoverImplementTimeoutPark(ctx, f.opts, row); err == nil {
 		t.Fatal("lost publication response was hidden")
 	}
