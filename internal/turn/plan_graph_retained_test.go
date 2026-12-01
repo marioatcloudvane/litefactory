@@ -484,6 +484,6 @@ func TestAgentResultService_GraphPlanBranchesAndCorrection(t *testing.T) {
 }
 
 // retainedImplementResult is the accepted result of an Implement story worker.
-const retainedValidateResult = `{"outcome":"completed","comment":"Fixed the sum.","payload":{"validate":{"repair":{"response":"repaired","failures":[{"command":"go test ./...","observed":"TestTotal fails","cause":"wrong sum","files_changed":["a.go"],"fixed":"Fixed the sum."}]}}}}`
+const retainedValidateResult = `{"outcome":"blocked","comment":"I could not review.","reason":"The checkout holds no files.","payload":{"validate":{}}}`
 
 const retainedImplementResult = `{"outcome":"completed","comment":"The story is built and its unit tests pass.","payload":{"implement":{"stories":[]}}}`
