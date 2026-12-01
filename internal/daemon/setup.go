@@ -707,6 +707,8 @@ func Open(ctx context.Context, s Setup) (*Daemon, Startup, error) {
 			Runs: s.DB, RunsDir: s.Paths.RunsDir(), RetainDays: s.Config.Settings.ArchiveRetainDays, Logger: s.Logger,
 		}), NewArchiveBundlesStep(ArchiveBundlesOptions{
 			Root: s.Paths.BundlesDir(), Tasks: s.DB, Logger: s.Logger,
+		}), NewPayloadRetentionStep(PayloadRetentionOptions{
+			Store: s.DB, RetainDays: s.Config.Settings.PayloadRetainDays, Logger: s.Logger,
 		})}},
 		Housekeeping: HousekeepingOptions{
 			DBPath:           s.Paths.DBPath(),
