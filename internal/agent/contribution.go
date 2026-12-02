@@ -302,11 +302,8 @@ func validateStoryContribution(root *contributionNode, stage, reviewRole, outcom
 				}
 			}
 			criteriaNames, reviewNames := s.Criteria, []string{"code", "architecture", "plan"}
-			if names, ok := ReviewRoleCoverage(reviewRole); ok {
-				criteriaNames, reviewNames = nil, names
-				if reviewRole == ReviewRoleAcceptance {
-					criteriaNames = s.Criteria
-				}
+			if reviewRole == ReviewRoleReviewer {
+				reviewNames = []string{"code"}
 			}
 			validateContributionFindings(a.Criteria, criteriaNames, true, key, s, "$.assessment.criteria", d)
 			validateContributionFindings(a.Reviews, reviewNames, false, key, s, "$.assessment.reviews", d)
@@ -408,26 +405,6 @@ func validateContributionFindings(findings []ContributionFinding, names []string
 	}
 }
 
-// The three Validate reviewer roles.
-const (
-	ReviewRoleAcceptance   = "acceptance"
-	ReviewRoleCode         = "code"
-	ReviewRoleArchitecture = "architecture"
-)
-
-// ReviewRoles lists the reviewer roles in their fixed order.
-var ReviewRoles = []string{ReviewRoleAcceptance, ReviewRoleCode, ReviewRoleArchitecture}
-
-// ReviewRoleCoverage returns the named reviews a reviewer role must cover. The
-// acceptance role also covers every criterion. ok is false for an unknown role.
-func ReviewRoleCoverage(role string) (reviews []string, ok bool) {
-	switch role {
-	case ReviewRoleAcceptance:
-		return []string{"plan"}, true
-	case ReviewRoleCode:
-		return []string{"code"}, true
-	case ReviewRoleArchitecture:
-		return []string{"architecture"}, true
-	}
-	return nil, false
-}
+// ReviewRoleReviewer is the one Validate reviewer: it covers every criterion
+// and the code review of each story.
+const ReviewRoleReviewer = "reviewer"

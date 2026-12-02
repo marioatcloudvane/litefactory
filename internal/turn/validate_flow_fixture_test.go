@@ -2,7 +2,6 @@ package turn
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -78,6 +77,27 @@ func (r *flowReviewers) roles() []string {
 	return out
 }
 
+// flowAnswers is a fake answer agent. It records every question.
+type flowAnswers struct {
+	mu    sync.Mutex
+	asked []ValidateAnswerRequest
+	err   error
+}
+
+func (a *flowAnswers) Answer(_ context.Context, req ValidateAnswerRequest) (*agentresult.Result, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.asked = append(a.asked, req)
+	if a.err != nil {
+		return nil, a.err
+	}
+	return &agentresult.Result{Outcome: "completed", Comment: "AC-002 needs a person to open the page.", Payload: agentresult.Payload{Validate: &agentresult.Validate{}}}, nil
+}
+
+func (a *flowAnswers) Recover(context.Context, string) (*agentresult.Result, bool, error) {
+	return nil, false, nil
+}
+
 // goodReview answers every required finding: a criterion is satisfied only when
 // a passed suite command can be cited, otherwise it is unverified.
 func goodReview(req ValidateReviewRequest) *agentresult.Result {
@@ -99,17 +119,10 @@ func goodReview(req ValidateReviewRequest) *agentresult.Result {
 	var stories []agentresult.AssessmentStory
 	for _, s := range req.Stories {
 		a := agentresult.AssessmentStory{Story: s.Key, SnapshotID: req.SnapshotID, Criteria: []agent.ContributionFinding{}, Reviews: []agent.ContributionFinding{}}
-		switch req.Role {
-		case agent.ReviewRoleAcceptance:
-			for _, c := range s.Criteria {
-				a.Criteria = append(a.Criteria, finding(c, "blocking", true))
-			}
-			a.Reviews = append(a.Reviews, finding("plan", "advisory", false))
-		case agent.ReviewRoleCode:
-			a.Reviews = append(a.Reviews, finding("code", "advisory", false))
-		case agent.ReviewRoleArchitecture:
-			a.Reviews = append(a.Reviews, finding("architecture", "advisory", false))
+		for _, c := range s.Criteria {
+			a.Criteria = append(a.Criteria, finding(c, "blocking", true))
 		}
+		a.Reviews = append(a.Reviews, finding("code", "advisory", false))
 		stories = append(stories, a)
 	}
 	return &agentresult.Result{Outcome: "completed", Comment: "Reviewed " + req.Role + ".", Payload: agentresult.Payload{Validate: &agentresult.Validate{Stories: stories}}}
@@ -134,18 +147,12 @@ type flowFixture struct {
 	suiteExit     func(commit string) int
 	suiteRepo     *suiteRepoFake
 
-	// repair agent
-	agentRuns int
-	agent     func(round int, f *flowFixture) (agentresult.ValidateRepair, ActivityResult)
-
 	slots     *flowSlots
 	reviewers *flowReviewers
-	// reporterRun answers the reporter step; nil gives no summary.
-	reporterRun  func(ValidateReporterRequest) (*agentresult.Result, error)
-	reporterReqs []ValidateReporterRequest
-	stories      []ValidateStory
-	delivery     ValidateDelivery
-	b            ValidateFlowBindings
+	answers   *flowAnswers
+	stories   []ValidateStory
+	delivery  ValidateDelivery
+	b         ValidateFlowBindings
 }
 
 func newFlowFixture(t *testing.T) *flowFixture {
@@ -174,7 +181,7 @@ func newFlowFixtureOn(t *testing.T, forge string, global ...bool) *flowFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &flowFixture{t: t, db: db, clock: time.Date(2026, 10, 6, 12, 0, 0, 0, time.UTC), slots: &flowSlots{free: 3}, reviewers: &flowReviewers{retained: map[string]*agentresult.Result{}}}
+	f := &flowFixture{t: t, db: db, clock: time.Date(2026, 10, 6, 12, 0, 0, 0, time.UTC), slots: &flowSlots{free: 3}, reviewers: &flowReviewers{retained: map[string]*agentresult.Result{}}, answers: &flowAnswers{}}
 	f.opts = Options{DB: db}
 
 	f.repo = gittest.New(t)
@@ -234,11 +241,7 @@ func (f *flowFixture) register() {
 	suiteBindings := ValidateSuiteBindings{
 		DB: f.db, LockDir: t.TempDir(), Repo: f.suiteRepo, Now: func() time.Time { return f.clock },
 		Bind: func(ctx context.Context, _ Options, req ActivityRequest) (ValidateSuiteAuthority, error) {
-			commit, err := f.db.LatestKeptRepairCommit(ctx, req.InstanceID)
-			if err != nil {
-				return ValidateSuiteAuthority{Commit: f.base}, nil //nolint:nilerr // no kept repair: test the commit under review
-			}
-			return ValidateSuiteAuthority{Commit: commit}, nil
+			return ValidateSuiteAuthority{Commit: f.base}, nil
 		},
 		Stopped: func(context.Context, string) (bool, error) { return true, nil },
 		Run: func(ctx context.Context, _ string, c config.BugCheckCommand, started func(bugchecks.CommandResult) error) bugchecks.CommandResult {
@@ -266,31 +269,16 @@ func (f *flowFixture) register() {
 		t.Fatal(err)
 	}
 	f.b = ValidateFlowBindings{
-		Profile:  f.profile,
-		Worktree: func() (*git.Worktree, error) { return f.wt, nil },
-		Session:  func() (string, error) { return flowSessionDir, nil },
-		KeepChange: func(ctx context.Context, summary string) (string, error) {
-			r, err := f.wt.Commit(ctx, git.CommitOptions{Summary: summary, Task: "github:acme/api#497", Mode: "validate", Run: 1, Author: git.Author{Name: "Factory", Email: "factory@example.com"}})
-			if err != nil {
-				return "", err
-			}
-			return r.Head, nil
-		},
-		Scope: func(context.Context, store.GraphNodeAttempt) (agentresult.Context, error) {
-			return agentresult.Context{SchemaVersion: agentresult.SchemaVersion, Mode: "validate", WorkflowVersion: store.WorkflowSeparated}, nil
-		},
+		Profile:   f.profile,
 		Stories:   func(context.Context, Options, ActivityRequest) ([]ValidateStory, error) { return f.stories, nil },
 		Repo:      f.suiteRepo,
 		Reviewers: f.reviewers,
-		Reporter:  flowReporter{f},
+		Answers:   f.answers,
 		Slots:     f.slots,
 		Delivery:  f.delivery,
 		Now:       func() time.Time { return f.clock },
 	}
 	if err := RegisterValidateFlow(&specs, &f.registry, f.b); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.registry.Register(ResearchAgentAction, flowAgent{f}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -302,30 +290,6 @@ func (f *flowFixture) currentSuiteCommit(ctx context.Context) string {
 		f.t.Fatalf("no running suite: %v", err)
 	}
 	return run.Commit
-}
-
-// flowAgent is the fake repair agent.
-type flowAgent struct{ f *flowFixture }
-
-func (a flowAgent) Execute(ctx context.Context, opts Options, req ActivityRequest) (ActivityResult, error) {
-	f := a.f
-	f.agentRuns++
-	if f.agent == nil {
-		return ActivityResult{Outcome: "failed", Diagnostic: "no agent"}, nil
-	}
-	report, res := f.agent(f.agentRuns, f)
-	if res.Outcome != "" {
-		return res, nil
-	}
-	node := agentresult.ResearchNode{Version: 1, Response: report.Response, Result: agentresult.Result{Outcome: "completed", Comment: "Repair.", Payload: agentresult.Payload{Validate: &agentresult.Validate{Repair: &report}}}}
-	if report.Response == "blocked" {
-		node.Result.Outcome, node.Result.Reason = "blocked", report.Reason
-	}
-	raw, err := json.Marshal(node)
-	if err != nil {
-		return ActivityResult{}, err
-	}
-	return ActivityResult{Outcome: "success", Kind: store.GraphOutputJSON, Output: raw}, nil
 }
 
 // write puts a file in the Validate worktree.

@@ -12,44 +12,19 @@ Validate also starts by itself after Implement has merged every story if `valida
 
 ## What Validate does
 
-1. **Suite.** It runs the repository's full test phase on one exact commit. The commands come from `.litefactory/bug-checks.yaml` in that commit (see [Bug checks](../bug-checks.md)). With no valid recipe the suite is blocked, not passed.
-2. **Repair.** If the suite fails, one agent may try a small fix, at most two rounds. The factory measures what it really changed. A small change is kept as a new commit and the suite runs again. A change that is too big, or one that touches packages, dependencies, schema, public API, tests or acceptance criteria, is flagged for owner review and retained completely before reset. It stays outside adopted work until exact owner acceptance; frozen acceptance-criteria edits cannot be accepted.
-3. **Review.** Three read-only reviewers look at the final commit: acceptance criteria, code, and architecture. A criterion counts as satisfied only when a passed suite command of that commit backs it. Anything that cannot be proven stays unverified.
-4. **Report.** You get one report comment, updated in place, with a short revision code. It shows the suite, repair rounds, reviews, manual checks, findings and the exact next commands.
+1. **Suite.** It runs the repository's full test phase once on the feature head. The commands come from `.litefactory/bug-checks.yaml` in that commit (see [Bug checks](../bug-checks.md)). With no valid recipe the suite is blocked, not passed. A failing suite is reported, never repaired inside Validate.
+2. **Review.** One read-only reviewer checks every acceptance criterion and the code of that commit. A criterion counts as met only when a passed suite command or the code itself backs it; what needs a person is shown as your check.
+3. **Report.** One short comment, updated in place: green or red, the failing commands, one line per criterion and one next step.
 
-The run ends as assessed, handed back to Implement with what must change, or blocked with the reason. It never says "approved" by itself. Details: [Validate](../workflow/validate.md).
+## Your replies
 
-## Your commands
+- `ship` (or `/validate-ship`) pushes the tested commit, opens its pull request, merges it and closes the issues. It is your call; open findings do not block it. A failed step stops the ship; `ship` again continues from there.
+- `/validate-implement [what to change]` sends the findings and failing tests back to Implement on the same branch; Validate runs again on the new head.
+- `/validate-check <criterion> pass|fail [-- note]` records your own check.
+- `/validate-push`, `/validate-merge` and `/validate-close` are the single steps.
+- Any other plain comment is a question: one read-only agent answers it from the report and the tested commit. The answer is advice; it decides nothing.
 
-Every command must be the whole comment. Use the displayed short reference,
-the explicit report revision, or omit the target when it is unambiguous.
-Replacement displays require their short reference; delayed replies cannot
-approve replacement work. The report shows the commands:
-
-- `/validate-check` records your manual verdict on a criterion nobody could verify.
-- `/validate-finding` chooses to repair a finding, defer it, or turn it into a new bug or story issue.
-- `/validate-repair <rev> <candidate-id> <review-digest> inspect|accept|discard` inspects the complete retained candidate, adopts that exact eligible tree, or discards it without applying files. Every review part must be confirmed delivered, and acceptance requires the task owner's existing code authority.
-- `/validate-push`, `/validate-merge` and `/validate-close` push the tested commit and open the pull request, merge it at the exact head, and close the parent and story issues.
-- `/validate-ship [reference] -- <reason>` authorizes the displayed delivery commit despite all its exact displayed blockers, including a failed suite, missing reviews, failed criteria and operational blockers, then pushes, merges and closes. Original evidence remains factual and tied to the tested commit; it is never rewritten as passing. The audit retains both commits, the exact blockers and evidence revision, owner, source comment, reason and time. New blockers, changed evidence or later undisplayed branch drift require a fresh decision. Confirmed completion says “shipped with owner waiver”; failed and uncertain operations keep their actual state.
-
-Exact syntax: [owner commands](owner-commands.md#validate-controls).
-
-A stale, malformed or non-owner command changes nothing, and the reply shows the current commands. A repair or issue choice does not clear a blocking finding; only a new tested commit does. If a push, merge or close fails or is uncertain, nothing is retried by itself: repeat the command with the current revision and it continues at the first undone step. The factory checks the real state of the branch and pull request first, so nothing is done twice. Validate counts as delivered only after the merge and the close both succeeded.
-
-## Retained repairs
-
-Flagged and handback repairs survive ordinary reset and restart with their full
-patch, path and mode changes, diagnosis, measured risks and uncertainty. The report
-links every ordered review part and shows the exact commands. A missing, redacted
-or partly delivered review cannot enable acceptance. A short preview is not the
-candidate or the risk measurement.
-
-Acceptance uses the unchanged reviewed base and frozen scope. It adopts exactly
-the retained tree and returns to the suite and all reviewers, without another
-repair round or shipping approval. Drift requires a new review. Interrupted
-capture holds the worktree before reset; interrupted application is reconciled
-against its saved intent and actual Git identities before work continues.
-Pending and discarded candidates never select the tested commit.
+No reply needs a revision or a digest. A reply from someone else changes nothing. If the branch moved after the test, delivery is refused until `/validate` tested the new head. Validate counts as delivered only after the merge and the close both succeeded.
 
 ## Older managed features
 

@@ -9,7 +9,7 @@ Tell the factory what result you want by choosing a mode. You need a registered 
 | Research | Investigates the problem against the real code, asks you what it cannot decide, and saves a brief. | [Research](../workflow/research-graph.md) |
 | Plan | Splits the work into stories with acceptance criteria and gets your approval stage by stage. | [Plan](../workflow/plan-graph.md) |
 | Implement | Builds the approved stories, each in its own worktree, and merges them into a feature branch. | [Plan](../workflow/plan-graph.md#after-the-plan) |
-| Validate | Runs the full test suite on the result, reviews it, repairs a little if needed, and helps you ship. | [Validate](../workflow/validate.md) |
+| Validate | Runs the test suite once on the result, has one reviewer check it against the issue, and helps you ship. | [Validate](../workflow/validate.md) |
 | Spike | One conversational agent: answers questions about the code, asks when unclear, and makes a change when the owner says so. | [Spike](../workflow/spike.md) |
 | Bug | Diagnoses a bug, waits for your approval, fixes it and delivers the fix. | [Bug](../workflow/bug-runtime.md) |
 
@@ -113,7 +113,7 @@ refused when the graph is admitted.
 
 ```dot
 worker_agent [lf_action="lf_agent", lf_agent_markdown="story-worker", lf_standards="story-worker", /* ... */];
-review [lf_action="lf_validate_review", lf_roles="validate-acceptance,validate-code,validate-architecture", lf_standards="validate-architecture", /* ... */];
+review [lf_action="lf_validate_review", lf_roles="validate-reviewer", lf_standards="validate-reviewer", /* ... */];
 ```
 
 Granted roles get the standards tools and may consult them; nothing requires a

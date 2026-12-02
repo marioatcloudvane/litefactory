@@ -204,7 +204,7 @@ func TestGrantedRoleGetsOptionalStandardsTools(t *testing.T) {
 // The grant is declared in the DOT, for the story worker, the technical planner
 // and the architecture reviewer only, in every canonical team source.
 func TestStandardsGrantDeclaredOnlyForThreeRoles(t *testing.T) {
-	want := map[string][]string{"implement": {"story-worker"}, "plan": {"plan-technical"}, "validate": {"validate-architecture"}}
+	want := map[string][]string{"implement": {"story-worker"}, "plan": {"plan-technical"}, "validate": {"validate-reviewer"}}
 	var graphs []string
 	for _, root := range []string{"../../teams/source"} {
 		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -286,7 +286,7 @@ func TestStandardsGrantFollowsPinnedNode(t *testing.T) {
 	if !ok {
 		t.Fatal("validate review node missing")
 	}
-	for role, granted := range map[string]bool{agent.ReviewRoleArchitecture: true, agent.ReviewRoleCode: false, agent.ReviewRoleAcceptance: false} {
+	for role, granted := range map[string]bool{agent.ReviewRoleReviewer: true, "architecture": false} {
 		if got := graphexec.StandardsRole(review.Attrs, "validate-"+role) != ""; got != granted {
 			t.Fatalf("validate %s reviewer granted=%v, want %v", role, got, granted)
 		}
@@ -298,7 +298,7 @@ func TestStandardsGrantFollowsPinnedNode(t *testing.T) {
 // family ledger confirms the call once even when the request is replayed.
 func TestGrantedRoleOnLinearTaskReadsPublishedStandards(t *testing.T) {
 	for _, c := range []struct{ mode, role, standard string }{
-		{"validate", "validate-architecture", "layering"},
+		{"validate", "validate-reviewer", "layering"},
 		{"plan", "plan-technical", "design"},
 		{"implement", "story-worker", "errors"},
 	} {

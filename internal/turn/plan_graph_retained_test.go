@@ -57,7 +57,7 @@ func newRetainedFixture(t *testing.T, mode string) *retainedFixture {
 		f.policy, f.result = ImplementWorkflowPolicy(), retainedImplementResult
 	case "validate":
 		o.Resolve = func(context.Context) (ar.Context, error) {
-			return ar.Context{SchemaVersion: 1, WorkflowVersion: 2, Mode: "validate", RepairRole: true, WriteAccess: true}, nil
+			return ar.Context{SchemaVersion: 1, WorkflowVersion: 2, Mode: "validate"}, nil
 		}
 		f.policy, f.result = ValidateWorkflowPolicy(), retainedValidateResult
 	default:
@@ -484,6 +484,6 @@ func TestAgentResultService_GraphPlanBranchesAndCorrection(t *testing.T) {
 }
 
 // retainedImplementResult is the accepted result of an Implement story worker.
-const retainedValidateResult = `{"outcome":"completed","comment":"Fixed the sum.","payload":{"validate":{"repair":{"response":"repaired","failures":[{"command":"go test ./...","observed":"TestTotal fails","cause":"wrong sum","files_changed":["a.go"],"fixed":"Fixed the sum."}]}}}}`
+const retainedValidateResult = `{"outcome":"blocked","comment":"I could not review.","reason":"The checkout holds no files.","payload":{"validate":{}}}`
 
 const retainedImplementResult = `{"outcome":"completed","comment":"The story is built and its unit tests pass.","payload":{"implement":{"stories":[]}}}`

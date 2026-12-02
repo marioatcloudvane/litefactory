@@ -45,7 +45,7 @@ const reviewColumns = `id,instance_id,role,commit_sha,tree_digest,suite_run_id,a
 // already exists for the instance, role and commit. created reports whether
 // this call made it. A reviewer is therefore started at most once per commit.
 func (db *DB) BeginValidateReview(ctx context.Context, in ValidateReview) (out ValidateReview, created bool, err error) {
-	if in.InstanceID < 1 || !slices.Contains([]string{"acceptance", "code", "architecture"}, in.Role) || len(in.Commit) != 40 && len(in.Commit) != 64 || in.StartedAt.IsZero() {
+	if in.InstanceID < 1 || !slices.Contains([]string{"reviewer", "acceptance", "code", "architecture"}, in.Role) || len(in.Commit) != 40 && len(in.Commit) != 64 || in.StartedAt.IsZero() {
 		return ValidateReview{}, false, errors.New("store: invalid reviewer assessment")
 	}
 	err = db.withTx(ctx, func(tx *sql.Tx) error {

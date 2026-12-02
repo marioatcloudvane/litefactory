@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -110,12 +109,5 @@ func TestProviderReplyTargetReachesDecisionBinding(t *testing.T) {
 	check(err)
 	if wait.ReplyToCommentID != comment.ReplyToCommentID {
 		t.Fatal("claimed wait lost parent")
-	}
-	st := turn.ValidateState{InstanceID: instance.ID, Revision: "0123456789ab", Commit: strings.Repeat("a", 40)}
-	check(db.PutOwnerDecisionDisplay(ctx, store.OwnerDecisionDisplay{TaskRef: session.TaskRef, Action: turn.ValidateShipCommand, Target: "shown-target", Revision: st.Revision, InstanceID: instance.ID, PublicationID: comment.ReplyToCommentID, TestedCommit: st.Commit, DeliveryCommit: st.Commit, CreatedAt: now}))
-	cmd, binding, err := turn.ResolveValidateDecision(ctx, turn.Options{DB: db}, turn.ActivityRequest{InstanceID: instance.ID}, st, wait)
-	check(err)
-	if cmd.Revision != st.Revision || binding.ReplyToCommentID != comment.ReplyToCommentID || binding.Display.PublicationID == activeQuestion {
-		t.Fatalf("wrong explicit target: %s %+v", fmt.Sprint(cmd), binding)
 	}
 }

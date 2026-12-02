@@ -45,12 +45,10 @@ func TestProtectedReviewCapacityRunsWhileSharedPoolIsFull(t *testing.T) {
 	}
 	release()
 	f.registry.handlers[graphexec.ValidateReviewAction] = handler
-	for range 3 {
-		if _, err := f.step(); err != nil {
-			t.Fatal(err)
-		}
+	if _, err := f.step(); err != nil {
+		t.Fatal(err)
 	}
-	if got := strings.Join(f.reviewers.roles(), ","); got != "acceptance,code,architecture" {
+	if got := strings.Join(f.reviewers.roles(), ","); got != "reviewer" {
 		t.Fatalf("reviewers while shared full: %s", got)
 	}
 	if used, total := pool.ReviewCapacity(); used != 5 || total != 6 {

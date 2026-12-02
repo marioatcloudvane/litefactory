@@ -88,20 +88,18 @@ Shared activities in Implement: `lf_agent` (story worker, sync resolver) and
 
 ## Validate
 
-A Validate graph contains exactly one node of each of these activities (plus one
-`lf_agent` for the repair), and at most one `lf_validate_implement`.
+A Validate graph contains one node of each of these activities and at most
+one `lf_validate_implement`. It has no `lf_agent` node: the review step starts
+its reviewer itself.
 
 | Activity | What it does | Outcomes | Attributes | Effects |
 |---|---|---|---|---|
 | `lf_validate_suite` | Runs the project's full test phase on one exact commit; reuses a finished result for the same commit. Start node. | `passed, failed, blocked, retry` | – | ▶ 🗄 |
-| `lf_validate_repair_budget` | Starts a repair round (cleaning up one a restart left behind) or reports the bound as spent. | `run, spent` | `lf_rounds` (1 \| 2), `lf_suite` | ▶ (git reset) 🗄 |
-| `lf_validate_repair_check` | Measures the real repair diff: keeps a small change as a commit, otherwise resets. | `kept, too_big, handback, unfinished, blocked` | `lf_max_files` (1–5), `lf_forbid`, `lf_source`, `lf_suite` | 🔀 (local) 🗄 |
-| `lf_validate_review` | Runs the three read-only reviewers (acceptance, code, architecture) on the tested commit. | `done, retry` | `lf_roles`, `lf_suite`, optional `lf_skills` | 🤖 🗄 |
-| `lf_validate_outcome` | Joins all findings and records the result. | `assessed, handed_back, blocked` | `lf_suite` | 🗄 |
-| `lf_validate_resolve` | Applies the owner's reply (verdict, choice, confirmation) and names the next step. | `wait, create_issue, push, merge, close, stale` (+ optional `repair`, `implement`) | `lf_suite` | 🗄 |
+| `lf_validate_review` | Runs the one read-only reviewer (criteria and code) on the tested commit. | `done, retry` | `lf_roles`, `lf_suite`, optional `lf_skills` | 🤖 🗄 |
+| `lf_validate_outcome` | Records the result: assessed when the suite passed, handed back when it failed, blocked otherwise. | `assessed, handed_back, blocked` | `lf_suite` | 🗄 |
+| `lf_validate_resolve` | Applies the owner's reply (check, ship, push, merge, close, implement) and names the next step. | `wait, push, merge, close, stale, implement` | `lf_suite` | 🗄 |
 | `lf_validate_report` | Keeps the one report comment current. | `done` | – | 💬 |
 | `lf_validate_ask` | Publishes the owner wait. | `published` | `lf_source` (the resolve node) | 💬 ⏸ |
-| `lf_validate_issue` | Creates (or recovers) a follow-up issue for each finding the owner sent to an issue. | `done` | – | 📌 |
 | `lf_deliver` (`lf_operation="push"`) | Pushes the tested commit and finds or opens the PR. Old name `lf_validate_push` remains a compatibility wrapper. | `done` | `lf_operation` | 🔀 📌 |
 | `lf_deliver` (`lf_operation="merge"`) | Merges the PR at the confirmed head. Old name `lf_validate_merge` remains a compatibility wrapper. | `done` | `lf_operation` | 📌 |
 | `lf_deliver` (`lf_operation="close"`) | Closes the parent and the accepted story issues; Validate only succeeds here. Old name `lf_validate_close` remains a compatibility wrapper. | `closed, open` | `lf_operation` | 📌 |
@@ -156,7 +154,7 @@ Spike registers no activities of its own: one result-routed `lf_agent`
 | `lf_rounds` | repair budget | Repair-round bound. | 1, 2 |
 | `lf_max_files` | Validate repair check | File limit for a change. | 1–5 |
 | `lf_forbid` | Validate repair check | Kinds of change not allowed. | package, dependency, schema, api, tests, criteria |
-| `lf_roles` | `lf_validate_review` | Reviewer roles. | exactly `validate-acceptance,validate-code,validate-architecture` |
+| `lf_roles` | `lf_validate_review` | Reviewer roles. | `validate-reviewer` |
 | `team`, `mode`/`workflow`, `profile_version`, `start` | graph | Graph identity, version and entry node. | Bug uses `workflow="bug"`, the others `mode=` |
 
 ## Where the registry lives

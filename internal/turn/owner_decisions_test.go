@@ -7,50 +7,6 @@ import (
 	"testing"
 )
 
-func TestValidatePublishedShorthandRetainsExactSourceAndRejectsMissingDisplay(t *testing.T) {
-	o := newOwnerFixture(t)
-	o.mixed()
-	o.say("/validate-check\tstory-002:AC-002 pass -- opened it")
-	st := o.state()
-	f, ok := st.finding("story-002:AC-002")
-	if !ok || f.State != findingOwnerPassed {
-		t.Fatalf("short check not applied: %+v notice=%s", f, o.notice())
-	}
-	wait, err := o.db.GetGraphOwnerWait(t.Context(), o.instance.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// The previous source binding is retained even after this report is replaced.
-	session, err := o.db.GetSession(t.Context(), o.instance.SessionID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var source int64
-	// Verdict provenance gives the exact authenticated source comment.
-	if f.Verdict != nil {
-		source = f.Verdict.CommentID
-	}
-	if source < 1 {
-		t.Fatal("manual verdict lost source")
-	}
-	b, err := o.db.GetOwnerDecisionBinding(t.Context(), session.TaskRef, source)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if b.Body != "/validate-check\tstory-002:AC-002 pass -- opened it" || b.Display.TestedCommit != st.Commit || !strings.Contains(b.Normalized, b.Display.Revision) {
-		t.Fatalf("bad binding: %+v", b)
-	}
-	// A different unpublished action cannot use a bare command without its display.
-	missing := wait
-	missing.ReplyID = source + 10000
-	missing.ReplyBody = "/validate-push"
-	missing.ReplyAuthorID = o.owner
-	absent := newOwnerFixture(t)
-	if _, _, err = ResolveValidateDecision(t.Context(), absent.opts, ActivityRequest{InstanceID: absent.instance.ID}, ValidateState{}, missing); err == nil {
-		t.Fatal("bare command accepted without a published target")
-	}
-}
-
 func TestPlanPublishedShortApprovalsResolveOnce(t *testing.T) {
 	f, _, base, _ := graphPlanFixture(t, "go")
 	executeGraphPlan(t, f, base)
@@ -192,65 +148,6 @@ func TestPlanReplyToSelectsExactPublishedStoryAndAssembledDecisions(t *testing.T
 	}
 }
 
-func TestValidateReplyToResolvesReplacementAndPreservesReplayIdentity(t *testing.T) {
-	o := newOwnerFixture(t)
-	session, err := o.db.GetSession(t.Context(), o.instance.SessionID)
-	mustProgress(t, err)
-	st := ValidateState{InstanceID: o.instance.ID, Commit: strings.Repeat("a", 40), DeliveryCommit: strings.Repeat("b", 40), Revision: "222222222222"}
-	old := store.OwnerDecisionDisplay{TaskRef: session.TaskRef, Action: ValidateReturnCommand, InstanceID: o.instance.ID, Target: "old-work", Revision: "111111111111", TestedCommit: strings.Repeat("c", 40), DeliveryCommit: strings.Repeat("c", 40), PublicationID: 801, CreatedAt: o.clock}
-	current := old
-	current.Target = validateDecisionTarget(st)
-	current.Revision = st.Revision
-	current.TestedCommit = st.Commit
-	current.DeliveryCommit = st.DeliveryCommit
-	current.PublicationID = 802
-	mustProgress(t, o.db.PutOwnerDecisionDisplay(t.Context(), old))
-	mustProgress(t, o.db.PutOwnerDecisionDisplay(t.Context(), current))
-	wait := store.GraphOwnerWait{ReplyID: 1001, ReplyAuthorID: o.owner, ReplyBody: "/return -- Use ISO dates.", ClaimedAt: o.clock}
-	req := ActivityRequest{InstanceID: o.instance.ID}
-	if _, _, err := ResolveValidateDecision(t.Context(), o.opts, req, st, wait); err == nil {
-		t.Fatal("bare replacement decision silently retargeted")
-	}
-	wait.ReplyToCommentID = old.PublicationID
-	if _, _, err := ResolveValidateDecision(t.Context(), o.opts, req, st, wait); err == nil {
-		t.Fatal("old replied-to work selected new target")
-	}
-	exact := wait
-	exact.ReplyBody = "/return " + st.Revision + " -- Use ISO dates."
-	if _, _, err := ResolveValidateDecision(t.Context(), o.opts, req, st, exact); err == nil {
-		t.Fatal("explicit revision ignored stale reply-to identity")
-	}
-	wait.ReplyToCommentID = current.PublicationID
-	command, binding, err := ResolveValidateDecision(t.Context(), o.opts, req, st, wait)
-	mustProgress(t, err)
-	if command.Revision != st.Revision || command.Guidance != "Use ISO dates." || binding.Display.DeliveryCommit != st.DeliveryCommit || binding.ReplyToCommentID != current.PublicationID {
-		t.Fatalf("reply-to target or source lost: %+v %+v", command, binding)
-	}
-	newer := current
-	newer.Target = "newer-work"
-	newer.Revision = "333333333333"
-	newer.PublicationID = 803
-	mustProgress(t, o.db.PutOwnerDecisionDisplay(t.Context(), newer))
-	replay, again, err := ResolveValidateDecision(t.Context(), o.opts, req, st, wait)
-	mustProgress(t, err)
-	if replay.Revision != command.Revision || again.Display.ID != binding.Display.ID {
-		t.Fatal("replay changed exact work")
-	}
-	wait.ReplyToCommentID = newer.PublicationID
-	if _, _, err := ResolveValidateDecision(t.Context(), o.opts, req, st, wait); err == nil {
-		t.Fatal("edited replay reply identity accepted")
-	}
-	// A short explicit reference retains its priority even when transport points
-	// at a different report, and is still checked for exact current freshness.
-	wait.ReplyID++
-	wait.ReplyBody = "/return " + store.OwnerDecisionReference(newer.TaskRef, newer.Action, newer.Target, newer.Revision) + " -- Use UTC."
-	wait.ReplyToCommentID = old.PublicationID
-	st.Revision = newer.Revision
-	if command, _, err := ResolveValidateDecision(t.Context(), o.opts, req, st, wait); err != nil || command.Revision != newer.Revision {
-		t.Fatalf("reference priority: %+v %v", command, err)
-	}
-}
-
 func TestPlanGraphCarriesExplicitReplyToIntoPublishedResolver(t *testing.T) {
 	f, _, base, _ := graphPlanFixture(t, "go")
 	executeGraphPlan(t, f, base)
@@ -271,36 +168,4 @@ func TestPlanGraphCarriesExplicitReplyToIntoPublishedResolver(t *testing.T) {
 	if binding.ReplyToCommentID != display.PublicationID || binding.Display.ID != display.ID || !strings.Contains(binding.Normalized, first.Candidate) {
 		t.Fatalf("Plan caller dropped explicit publication identity: %+v", binding)
 	}
-}
-
-func TestValidateGraphCarriesExplicitReplyToIntoPublishedResolver(t *testing.T) {
-	o := newOwnerFixture(t)
-	o.mixed()
-	display, err := o.db.LatestOwnerDecisionDisplay(t.Context(), mustOwnerTask(t, o), ValidateCheckCommand)
-	mustProgress(t, err)
-	wait, err := o.db.GetGraphOwnerWait(t.Context(), o.instance.ID)
-	mustProgress(t, err)
-	delivery, err := o.db.GetReportDelivery(t.Context(), wait.DeliveryKey)
-	mustProgress(t, err)
-	comment := delivery.CommentID + 1000
-	body := "/validate-check story-002:AC-002 pass -- opened it"
-	_, err = o.db.ClaimGraphOwnerReply(t.Context(), store.GraphOwnerReply{InstanceID: o.instance.ID, OwnerID: o.owner, AuthorID: o.owner, CommentID: comment, QuestionCommentID: delivery.CommentID, ReplyToCommentID: display.PublicationID, TaskRef: mustOwnerTask(t, o), SourceRef: mustOwnerTask(t, o), Mode: "validate", Workflow: "validate", DeliveryKey: wait.DeliveryKey, Body: body, At: o.clock})
-	mustProgress(t, err)
-	o.toOwner()
-	finding, ok := o.state().finding("story-002:AC-002")
-	if !ok || finding.State != findingOwnerPassed {
-		t.Fatalf("explicit reply not applied: %+v notice %s", finding, o.notice())
-	}
-	binding, err := o.db.GetOwnerDecisionBinding(t.Context(), mustOwnerTask(t, o), comment)
-	mustProgress(t, err)
-	if binding.ReplyToCommentID != display.PublicationID || binding.Display.ID != display.ID || binding.Body != body {
-		t.Fatalf("Validate graph lost explicit publication: %+v", binding)
-	}
-}
-
-func mustOwnerTask(t *testing.T, o *ownerFixture) string {
-	t.Helper()
-	session, err := o.db.GetSession(t.Context(), o.instance.SessionID)
-	mustProgress(t, err)
-	return session.TaskRef
 }

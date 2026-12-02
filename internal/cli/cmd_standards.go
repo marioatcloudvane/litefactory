@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"slices"
 
 	"github.com/cloudvane/litefactory/internal/factory/contracts"
 	"github.com/cloudvane/litefactory/internal/factory/localstandards"
@@ -228,7 +227,7 @@ func runStandards(ctx context.Context, env *Env, svc *localstandards.Book, group
 		if o.role != "" {
 			items = nil
 			for _, s := range r.Snapshot.Standards {
-				if slices.Contains(s.AppliesTo, o.role) {
+				if standards.AppliesToRole(s.AppliesTo, o.role) {
 					items = append(items, s)
 				}
 			}

@@ -81,7 +81,7 @@ litefactory doctor stop <task-ref>    # stop a task's running work so the Doctor
 ```
 
 On the issue: `/approve-plan …`, `/approve-plan-set …`, `/implement <instructions>`,
-`/validate <instructions>`, `/validate-finding …`, `/validate-check …`,
+`/validate <instructions>`, `/validate-check …`, `ship`,
 `/validate-ship …`, `/doctor …`. Each command is
 explained by the reply that asks for it.
 

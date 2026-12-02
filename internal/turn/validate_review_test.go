@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/cloudvane/litefactory/internal/agent"
 	"github.com/cloudvane/litefactory/internal/agentresult"
@@ -40,37 +41,28 @@ func (f *flowFixture) reviewRows() map[string]store.ValidateReview {
 	return out
 }
 
-// AC-005: a reviewer without a slot makes the step return retry, keeps the
-// recorded results and starts only the missing reviewers on the next dispatch.
+// A reviewer without a slot makes the step return retry; the next dispatch
+// starts it once.
 func TestValidateReviewWithLimitedSlotsRetriesAndNeverStartsAReviewerTwice(t *testing.T) {
 	f := newFlowFixture(t)
-	f.slots.free = 1
+	f.slots.free = 0
 	f.stepTo("review")
-	var order []string
-	for range 3 {
-		res, err := f.step()
-		if err != nil {
-			t.Fatal(err)
-		}
-		order = append(order, res.Activity.Outcome)
+	res, err := f.step()
+	if err != nil || res.Activity.Outcome != "retry" {
+		t.Fatalf("%+v %v", res.Activity, err)
 	}
-	if strings.Join(order, ",") != "retry,retry,done" {
-		t.Fatalf("outcomes %v", order)
+	f.slots.free = 1
+	if res, err = f.step(); err != nil || res.Activity.Outcome != "done" {
+		t.Fatalf("%+v %v", res.Activity, err)
 	}
-	// One slot, three reviewers: one per dispatch, in order, none twice.
-	if got := strings.Join(f.reviewers.roles(), ","); got != "acceptance,code,architecture" {
+	if got := strings.Join(f.reviewers.roles(), ","); got != agent.ReviewRoleReviewer {
 		t.Fatalf("started %s", got)
-	}
-	for role, row := range f.reviewRows() {
-		if row.State != store.ReviewAccepted {
-			t.Fatalf("%s is %s", role, row.State)
-		}
 	}
 	if f.slots.free != 1 {
 		t.Fatalf("slots leaked: %d free", f.slots.free)
 	}
 	f.runToEnd()
-	if f.final() != "assessed" || len(f.reviewers.roles()) != 3 {
+	if f.final() != "assessed" || len(f.reviewers.roles()) != 1 {
 		t.Fatalf("final %s started %v", f.final(), f.reviewers.roles())
 	}
 }
@@ -90,118 +82,93 @@ func TestValidateReviewWithNoSlotStartsNothing(t *testing.T) {
 	}
 }
 
-// AC-009: a lost reply is resolved through the retained result before any retry.
+// A lost reply is resolved through the retained result before any retry.
 func TestValidateReviewLostReplyIsRecoveredNotRerun(t *testing.T) {
 	f := newFlowFixture(t)
 	f.stepTo("review")
-	// The code reviewer submitted but its reply was lost: the run returned an error.
-	attempt := validateReviewAttempt(f.instance.ID, "code", f.base)
-	var codeRuns int
+	attempt := validateReviewAttempt(f.instance.ID, agent.ReviewRoleReviewer, f.base)
+	var runs int
 	f.reviewers.run = func(req ValidateReviewRequest) (*agentresult.Result, error) {
-		if req.Role == "code" {
-			codeRuns++
-			f.reviewers.mu.Lock()
-			f.reviewers.retained[req.Attempt] = goodReview(req)
-			f.reviewers.mu.Unlock()
-			return nil, errors.New("connection reset after the submit")
-		}
-		return goodReview(req), nil
+		runs++
+		f.reviewers.mu.Lock()
+		f.reviewers.retained[req.Attempt] = goodReview(req)
+		f.reviewers.mu.Unlock()
+		return nil, errors.New("connection reset after the submit")
 	}
 	res, err := f.step()
 	if err != nil || res.Activity.Outcome != "done" {
 		t.Fatalf("%+v %v", res.Activity, err)
 	}
-	rows := f.reviewRows()
-	if rows["code"].State != store.ReviewAccepted || rows["code"].Attempt != attempt || codeRuns != 1 {
-		t.Fatalf("code row %+v runs %d", rows["code"], codeRuns)
+	row := f.reviewRows()[agent.ReviewRoleReviewer]
+	if row.State != store.ReviewAccepted || row.Attempt != attempt || runs != 1 {
+		t.Fatalf("row %+v runs %d", row, runs)
 	}
 	if len(f.reviewers.recovered) != 1 || f.reviewers.recovered[0] != attempt {
 		t.Fatalf("recovered %v", f.reviewers.recovered)
 	}
 }
 
-// AC-009: after a restart a pending row with a retained result is recorded and
-// only the missing reviewers start.
+// After a restart a pending row with a retained result is recorded and the
+// reviewer is not started again.
 func TestValidateReviewAfterRestartReturnsRecordedAndStartsOnlyMissing(t *testing.T) {
 	f := newFlowFixture(t)
 	f.stepTo("review")
-	// Before the restart the acceptance reviewer was recorded, the code reviewer
-	// was pending with a retained result, the architecture reviewer never began.
-	acc, _, err := f.db.BeginValidateReview(t.Context(), store.ValidateReview{InstanceID: f.instance.ID, Role: "acceptance", Commit: f.base, Attempt: "a-acc", StartedAt: f.clock})
-	if err != nil {
+	attempt := validateReviewAttempt(f.instance.ID, agent.ReviewRoleReviewer, f.base)
+	if _, _, err := f.db.BeginValidateReview(t.Context(), store.ValidateReview{InstanceID: f.instance.ID, Role: agent.ReviewRoleReviewer, Commit: f.base, Attempt: attempt, StartedAt: f.clock}); err != nil {
 		t.Fatal(err)
 	}
-	findings, _ := json.Marshal([]agentresult.AssessmentStory{{Story: "story-002", SnapshotID: "commit-" + f.base}})
-	if err := f.db.FinishValidateReview(t.Context(), acc.ID, store.ReviewAccepted, "", findings, f.clock); err != nil {
-		t.Fatal(err)
-	}
-	attempt := validateReviewAttempt(f.instance.ID, "code", f.base)
-	if _, _, err := f.db.BeginValidateReview(t.Context(), store.ValidateReview{InstanceID: f.instance.ID, Role: "code", Commit: f.base, Attempt: attempt, StartedAt: f.clock}); err != nil {
-		t.Fatal(err)
-	}
-	f.reviewers.retained[attempt] = goodReview(ValidateReviewRequest{Role: "code", Stories: f.stories, SnapshotID: "commit-" + f.base})
+	f.reviewers.retained[attempt] = goodReview(ValidateReviewRequest{Role: agent.ReviewRoleReviewer, Stories: f.stories, SnapshotID: "commit-" + f.base})
 	res, err := f.step()
 	if err != nil || res.Activity.Outcome != "done" {
 		t.Fatalf("%+v %v", res.Activity, err)
 	}
-	if got := strings.Join(f.reviewers.roles(), ","); got != "architecture" {
-		t.Fatalf("started %q, want only the architecture reviewer", got)
+	if got := f.reviewers.roles(); len(got) != 0 {
+		t.Fatalf("started %v, want none", got)
 	}
-	rows := f.reviewRows()
-	if rows["code"].State != store.ReviewAccepted || rows["acceptance"].State != store.ReviewAccepted {
-		t.Fatalf("rows %+v", rows)
+	if row := f.reviewRows()[agent.ReviewRoleReviewer]; row.State != store.ReviewAccepted {
+		t.Fatalf("row %+v", row)
 	}
 }
 
-// AC-006: a missing, failed or malformed reviewer result stays unresolved and is
-// never satisfied; the other parts are kept.
+// A malformed or failed reviewer result stays unresolved and is never
+// satisfied.
 func TestValidateUnusableReviewerResultsStayUnresolved(t *testing.T) {
-	f := newFlowFixture(t)
-	f.suiteExit = func(string) int { return 1 }
-	f.agent = func(int, *flowFixture) (agentresult.ValidateRepair, ActivityResult) {
-		return handbackReport("x"), ActivityResult{}
-	}
-	f.reviewers.run = func(req ValidateReviewRequest) (*agentresult.Result, error) {
-		switch req.Role {
-		case "acceptance":
+	for name, run := range map[string]func(ValidateReviewRequest) (*agentresult.Result, error){
+		store.ReviewMalformed: func(req ValidateReviewRequest) (*agentresult.Result, error) {
 			// Claims proof from a command that failed: refused as malformed.
 			bad := goodReview(req)
 			for i := range bad.Payload.Validate.Stories[0].Criteria {
 				bad.Payload.Validate.Stories[0].Criteria[i] = agent.ContributionFinding{Name: bad.Payload.Validate.Stories[0].Criteria[i].Name, Status: "satisfied", Classification: "blocking", Evidence: []agent.EvidenceExplanation{{Summary: "It passes.", CheckIDs: []string{req.Evidence[0].ID}}}}
 			}
 			return bad, nil
-		case "code":
+		},
+		store.ReviewFailed: func(ValidateReviewRequest) (*agentresult.Result, error) {
 			return nil, errors.New("the reviewer crashed")
-		}
-		return goodReview(req), nil
-	}
-	f.runToEnd()
-	rows := f.reviewRows()
-	if rows["acceptance"].State != store.ReviewMalformed || rows["code"].State != store.ReviewFailed || rows["architecture"].State != store.ReviewAccepted {
-		t.Fatalf("rows %+v", rows)
-	}
-	if string(rows["acceptance"].Findings) != "[]" || string(rows["code"].Findings) != "[]" {
-		t.Fatal("an unusable reviewer kept findings")
-	}
-	var joined []ValidateJoinedStory
-	if err := json.Unmarshal(f.outcome(f.base).Assessment, &joined); err != nil {
-		t.Fatal(err)
-	}
-	j := joined[0]
-	if strings.Join(j.Unresolved, ",") != "acceptance,code" {
-		t.Fatalf("unresolved %v", j.Unresolved)
-	}
-	for _, c := range j.Criteria {
-		if c.Status != "unverified" || !strings.Contains(c.Evidence[0].Summary, "Unresolved") {
-			t.Fatalf("criterion %+v", c)
-		}
-	}
-	byName := map[string]agent.ContributionFinding{}
-	for _, r := range j.Reviews {
-		byName[r.Name] = r
-	}
-	if !strings.Contains(byName["plan"].Evidence[0].Summary, "Unresolved") || !strings.Contains(byName["code"].Evidence[0].Summary, "Unresolved") || strings.Contains(byName["architecture"].Evidence[0].Summary, "Unresolved") {
-		t.Fatalf("reviews %+v", byName)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFlowFixture(t)
+			f.suiteExit = func(string) int { return 1 }
+			f.reviewers.run = run
+			f.runToEnd()
+			row := f.reviewRows()[agent.ReviewRoleReviewer]
+			if row.State != name || string(row.Findings) != "[]" {
+				t.Fatalf("row %+v", row)
+			}
+			var joined []ValidateJoinedStory
+			if err := json.Unmarshal(f.outcome(f.base).Assessment, &joined); err != nil {
+				t.Fatal(err)
+			}
+			j := joined[0]
+			if strings.Join(j.Unresolved, ",") != agent.ReviewRoleReviewer {
+				t.Fatalf("unresolved %v", j.Unresolved)
+			}
+			for _, c := range append(j.Criteria, j.Reviews...) {
+				if c.Status != "unverified" || !strings.Contains(c.Evidence[0].Summary, "Not reviewed") {
+					t.Fatalf("finding %+v", c)
+				}
+			}
+		})
 	}
 }
 
@@ -311,9 +278,6 @@ func TestValidateReviewShutdownLeavesTheRowPending(t *testing.T) {
 func TestValidateReviewEvidenceCarriesTheFailedOutputTail(t *testing.T) {
 	f := newFlowFixture(t)
 	f.suiteExit = func(string) int { return 1 }
-	f.agent = func(int, *flowFixture) (agentresult.ValidateRepair, ActivityResult) {
-		return handbackReport("the sum is wrong"), ActivityResult{}
-	}
 	f.runToEnd()
 	if len(f.reviewers.started) == 0 {
 		t.Fatal("no reviewer started")
@@ -342,7 +306,7 @@ func TestValidateReviewEvidenceCarriesTheFailedOutputTail(t *testing.T) {
 	}
 	long := strings.Repeat("ä", validateEvidenceTailBytes) + "TestX failed"
 	tail := tailText(long, validateEvidenceTailBytes)
-	if len(tail) > validateEvidenceTailBytes || !strings.HasSuffix(tail, "TestX failed") || !utf8ValidPrefix(tail) {
+	if len(tail) > validateEvidenceTailBytes || !strings.HasSuffix(tail, "TestX failed") || !utf8.ValidString(tail) {
 		t.Fatalf("tail is not bounded or not valid UTF-8: %d bytes", len(tail))
 	}
 }

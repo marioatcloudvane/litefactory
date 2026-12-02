@@ -35,12 +35,8 @@ func TestImplementDispatchRunsBesideAnOpenValidateWait(t *testing.T) {
 	if err := restValidateAtOwnerAsk(ctx, f, validateInstance); err != nil {
 		t.Fatal(err)
 	}
-	commit := strings.Repeat("a", 40)
-	if _, _, err := f.db.BeginValidateReporter(ctx, store.ValidateReporterResult{InstanceID: validateInstance.ID, Commit: commit, Mode: store.ReporterModeReport, Attempt: "a1", CreatedAt: f.clock.peek()}); err != nil {
-		t.Fatal(err)
-	}
-	if open, err := turn.ValidateDiscussionOpen(ctx, f.db, validateInstance.SessionID); err != nil || !open {
-		t.Fatalf("validate discussion open = %v %v, want true", open, err)
+	if open, err := turn.ValidateCommentOpen(ctx, f.db, validateInstance.SessionID); err != nil || !open {
+		t.Fatalf("validate comment open = %v %v, want true", open, err)
 	}
 	// The stale suite dispatch of the Validate fixture is dropped quietly; it
 	// must not be confused with the Implement dispatch below.

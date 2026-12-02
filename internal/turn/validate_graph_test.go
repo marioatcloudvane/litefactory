@@ -5,32 +5,11 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/cloudvane/litefactory/internal/graphexec"
 	"github.com/cloudvane/litefactory/internal/teamsource/teamsourcetest"
 )
-
-// checkValidateDot parses a mutated copy of the packaged graph and checks it
-// against the Validate registry.
-func checkValidateDot(t *testing.T, mutate func(string) string) error {
-	t.Helper()
-	dot := string(captureValidate(t).Files["validate.dot"])
-	mutated := mutate(dot)
-	if mutated == dot {
-		t.Fatal("the mutation changed nothing")
-	}
-	profile, err := graphexec.ParseProfile([]byte(mutated))
-	if err != nil {
-		return err
-	}
-	specs, err := ValidateFlowSpecs()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return graphexec.Validate(profile, specs)
-}
 
 func TestAgentBudgetAttributeIsValidatedAndBounded(t *testing.T) {
 	for value, ok := range map[string]bool{"1": true, "15": true, "60": true, "0": false, "1440": true, "1441": false, "-3": false, "15m": false, "": false} {
@@ -51,16 +30,8 @@ func TestAgentBudgetAttributeIsValidatedAndBounded(t *testing.T) {
 	}
 }
 
-// #617: the repair outcome of the resolve step is optional, so a graph without
-// it, such as the released team packages, still validates.
-func TestValidateGraphWithoutTheRepairOutcomeStillValidates(t *testing.T) {
-	err := checkValidateDot(t, func(s string) string {
-		s = strings.Replace(s, `,stale,repair`, `,stale`, 1)
-		return strings.Replace(s, ` owner_resolve -> repair_budget      [lf_on="repair"];`+"\n", "", 1)
-	})
-	if err != nil {
-		t.Fatalf("a graph without the repair outcome is refused: %v", err)
-	}
+// Every installable team's Validate graph validates against the registry.
+func TestValidateTeamGraphsValidate(t *testing.T) {
 	specs, err := ValidateFlowSpecs()
 	if err != nil {
 		t.Fatal(err)

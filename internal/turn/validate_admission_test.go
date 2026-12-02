@@ -481,16 +481,15 @@ func TestValidateShipReplyContinuesTheWaitingInstanceToThePush(t *testing.T) {
 // #591 c-no-plain-run: every other owner control claimed as the reply goes to
 // the waiting instance's resolve step, never to a plain agent run.
 func TestValidateControlRepliesContinueTheWaitingInstance(t *testing.T) {
-	for _, name := range []string{ValidateCheckCommand, ValidateFindingCommand, ValidatePushCommand, ValidateMergeCommand, ValidateCloseCommand} {
+	for _, name := range []string{ValidateCheckCommand, ValidatePushCommand, ValidateMergeCommand, ValidateCloseCommand} {
 		t.Run(name, func(t *testing.T) {
 			a := newAdoptFlow(t)
 			inst, rev := a.waitingValidate(t)
 			body := map[string]string{
-				ValidateCheckCommand:   ValidateCheckCommand + " " + rev + " story-001:AC-001 pass -- looked fine",
-				ValidateFindingCommand: ValidateFindingCommand + " " + rev + " story-001:code defer",
-				ValidatePushCommand:    ValidatePushCommand + " " + rev,
-				ValidateMergeCommand:   ValidateMergeCommand + " " + rev + " 601 " + validateHeadA,
-				ValidateCloseCommand:   ValidateCloseCommand + " " + rev + " 201",
+				ValidateCheckCommand: ValidateCheckCommand + " " + rev + " story-001:AC-001 pass -- looked fine",
+				ValidatePushCommand:  ValidatePushCommand + " " + rev,
+				ValidateMergeCommand: ValidateMergeCommand + " " + rev + " 601 " + validateHeadA,
+				ValidateCloseCommand: ValidateCloseCommand + " " + rev + " 201",
 			}[name]
 			resolved := a.visits(t, inst.ID, "owner_resolve")
 			comment := a.claimOwnerReply(t, inst.ID, body)
@@ -701,14 +700,9 @@ func TestValidateImplementReplyAfterAgentWithMixedHistory(t *testing.T) {
 	before, err := db.ListImplementStories(ctx, a.parent, 1)
 	mustProgress(t, err)
 	agentCalls := 0
-	a.f.opts.Validate.Permissions = validateRepairResolver(t)
-	a.f.opts.Runners = RunnerSet{agent.Kind(store.AgentClaude): lifecycleMCPHost(func(_ context.Context, req agent.Request) (*agent.RunResult, error) {
+	a.f.opts.Runners = RunnerSet{agent.Kind(store.AgentClaude): lifecycleMCPHost(func(context.Context, agent.Request) (*agent.RunResult, error) {
 		agentCalls++
-		repair := handbackReport("The repair needs story implementation.")
-		raw, e := json.Marshal(map[string]any{"result": agentresult.Result{Outcome: "completed", Comment: "Return the failed suite to Implement.", Payload: agentresult.Payload{Validate: &agentresult.Validate{Repair: &repair}}}})
-		mustProgress(t, e)
-		submitLiveResult(t, req, string(raw))
-		return &agent.RunResult{Outcome: agent.OutcomeSucceeded, ResultText: "Handed back.", FinishedAt: time.Now()}, nil
+		return &agent.RunResult{Outcome: agent.OutcomeSucceeded, FinishedAt: time.Now()}, nil
 	})}
 	bind := a.f.opts.Validate.Bind
 	moves := 0
@@ -723,7 +717,6 @@ func TestValidateImplementReplyAfterAgentWithMixedHistory(t *testing.T) {
 			}
 			return result
 		}
-		flow.Worktree = func() (*git.Worktree, error) { return tree.Worktree, nil }
 		flow.Stories = func(context.Context, Options, ActivityRequest) ([]ValidateStory, error) {
 			var stories []ValidateStory
 			for _, row := range before {
@@ -759,14 +752,14 @@ func TestValidateImplementReplyAfterAgentWithMixedHistory(t *testing.T) {
 	mustProgress(t, err)
 	outcome, err := db.GetValidateOutcome(ctx, inst.ID, a.head)
 	mustProgress(t, err)
-	if agentCalls != 1 || resolver.RunID == 0 || resolver.ID != wait.SourceAttemptID || outcome.Outcome != "handed_back" {
-		t.Fatalf("must reproduce inherited run after handback: calls=%d source=%+v wait=%+v outcome=%+v", agentCalls, resolver, wait, outcome)
+	if agentCalls != 0 || resolver.ID != wait.SourceAttemptID || outcome.Outcome != "handed_back" {
+		t.Fatalf("a failed suite is handed back without an agent: calls=%d source=%+v wait=%+v outcome=%+v", agentCalls, resolver, wait, outcome)
 	}
 	body := ValidateImplementCommand + " " + revision
 	comment := a.claimOwnerReply(t, inst.ID, body)
 	out, err := Execute(ctx, a.f.opts, a.request(comment, validateOwnerID, body))
 	mustProgress(t, err)
-	if !out.ResearchGraph || out.Run.ID != 0 || agentCalls != 1 {
+	if !out.ResearchGraph || out.Run.ID != 0 || agentCalls != 0 {
 		t.Fatalf("control must run without an agent: %+v calls=%d", out, agentCalls)
 	}
 	latest, err := db.LatestWorkflowInstance(ctx, session.ID, "validate")
@@ -1111,7 +1104,7 @@ func TestValidateRefusedOwnerRepliesKeepTheRunWaiting(t *testing.T) {
 	comment := int64(70000)
 	for range 40 {
 		comment++
-		body := ValidateFindingCommand + " " + a.revision(t, inst.ID) + " story-001:nothing defer"
+		body := ValidateCheckCommand + " " + a.revision(t, inst.ID) + " story-001:nothing pass"
 		a.claimNext(t, inst.ID, comment, body)
 		if out, err := Execute(t.Context(), a.f.opts, a.request(comment, validateOwnerID, body)); err != nil {
 			t.Fatalf("reply %d: %+v %v", comment, out, err)
@@ -1126,61 +1119,9 @@ func TestValidateRefusedOwnerRepliesKeepTheRunWaiting(t *testing.T) {
 	if n := len(a.forge.bodies("steps without an owner reply")); n != 0 {
 		t.Fatalf("owner replies spent the step budget: %d stop comments", n)
 	}
-	choices, err := a.f.db.ListValidateChoices(t.Context(), inst.ID, validateHeadA, true)
+	verdicts, err := a.f.db.ListValidateVerdicts(t.Context(), inst.ID, validateHeadA, true)
 	mustProgress(t, err)
-	if len(choices) != 0 {
-		t.Fatalf("a refused command records nothing: %+v", choices)
-	}
-}
-
-// #1452 c1, c3: after a failed suite has used both repair rounds, a repair
-// choice is refused through the real Execute, records nothing, and its
-// redelivery changes nothing more.
-func TestValidateSpentRepairChoiceIsRefusedThroughExecuteAndItsReplayDoesNothing(t *testing.T) {
-	a := newAdoptFlow(t)
-	a.reviewers.run = blockingReview(true)
-	inst, _ := failedSuiteWait(t, a)
-	st, err := LoadValidateState(t.Context(), a.f.opts, captureValidate(t).Profile, inst)
-	mustProgress(t, err)
-	finding := ""
-	for _, f := range st.Findings {
-		if f.needsChoice() && f.Blocking {
-			finding = f.ID
-			break
-		}
-	}
-	if finding == "" || len(st.Rounds) != 2 {
-		t.Fatalf("a blocking finding after two spent rounds: %+v rounds %d", st.Findings, len(st.Rounds))
-	}
-	outcomes := a.visits(t, inst, "outcome")
-	body := ValidateFindingCommand + " " + st.Revision + " " + finding + " repair"
-	a.claimNext(t, inst, 71001, body)
-	for i := range 2 {
-		out, err := Execute(t.Context(), a.f.opts, a.request(71001, validateOwnerID, body))
-		if err != nil {
-			t.Fatalf("delivery %d: %+v %v", i+1, out, err)
-		}
-		latest, err := a.f.db.GetGraphInstance(t.Context(), inst)
-		mustProgress(t, err)
-		wait, werr := a.f.db.GetGraphOwnerWait(t.Context(), inst)
-		if latest.Status != store.GraphRunning || werr != nil || wait.State != "waiting" {
-			t.Fatalf("delivery %d: the run keeps waiting: %s %+v %v", i+1, latest.Status, wait, werr)
-		}
-		if got := a.visits(t, inst, "outcome"); got != outcomes || a.visits(t, inst, "repair_budget") != 1 {
-			t.Fatalf("delivery %d re-entered the repair loop: outcome %d (was %d), repair_budget %d", i+1, got, outcomes, a.visits(t, inst, "repair_budget"))
-		}
-		choices, err := a.f.db.ListValidateChoices(t.Context(), inst, validateHeadA, true)
-		mustProgress(t, err)
-		if len(choices) != 0 {
-			t.Fatalf("delivery %d recorded a choice: %+v", i+1, choices)
-		}
-		report, err := a.f.db.GetValidateReport(t.Context(), inst)
-		mustProgress(t, err)
-		if !strings.Contains(report.Notice, "2 of 2") || !strings.Contains(report.Notice, "Nothing was recorded") {
-			t.Fatalf("delivery %d: the notice explains the refusal: %s", i+1, report.Notice)
-		}
-	}
-	if n := len(a.forge.bodies("**Validate report**")); n != 1 {
-		t.Fatalf("one report comment, refreshed in place: %d", n)
+	if len(verdicts) != 0 {
+		t.Fatalf("a refused command records nothing: %+v", verdicts)
 	}
 }

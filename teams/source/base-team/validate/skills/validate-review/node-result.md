@@ -23,20 +23,13 @@ the owner a question. Review findings retain their required finding statuses.
 
 Report one entry under `stories` for every story you were given. Use the story
 key and the snapshot ID exactly as given. The names you must cover depend on your
-role:
-
- - acceptance: every criterion ID of the story under `criteria`, and `plan` under `reviews`.
- - code: `code` under `reviews`, and no criteria.
- - architecture: `architecture` under `reviews`, and no criteria.
+role: every criterion ID of the story under `criteria`, and exactly one `code`
+entry under `reviews`.
 
 Criteria are always `blocking`. A review is `blocking` or `advisory`. Each
 finding has at least one entry of evidence. `check_ids` may hold only check IDs
 from your evidence list. Executed passes and authenticated inherited passes can
-prove reusable execution requirements; fresh-execution requirements need a pass
-executed on this tested commit. Cite the supplied assessment check ID, never an
-invented origin ID. Explain inherited coverage as inherited, with its retained
-source. Proven base failures and unresolved evidence cannot prove a passing
-criterion. Raw failed attempts remain failed.
+prove execution requirements. A failed command proves nothing.
 
 # completed
 
@@ -44,7 +37,7 @@ criterion. Raw failed attempts remain failed.
 {
   "result": {
     "outcome": "completed",
-    "comment": "One criterion is proven by the passing suite; one needs a person to try it. The plan was followed.",
+    "comment": "One criterion is proven by the passing suite; one needs a person to try it. The code is sound.",
     "payload": {
       "validate": {
         "stories": [
@@ -67,10 +60,10 @@ criterion. Raw failed attempts remain failed.
             ],
             "reviews": [
               {
-                "name": "plan",
+                "name": "code",
                 "status": "satisfied",
                 "classification": "advisory",
-                "evidence": [{"summary": "The change stays inside the planned files and tasks.", "check_ids": ["suite-12-0"]}]
+                "evidence": [{"summary": "Errors are handled and the new code has tests that the suite ran.", "check_ids": ["suite-12-0"]}]
               }
             ]
           }

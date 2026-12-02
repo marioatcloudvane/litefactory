@@ -4,7 +4,7 @@ Turn the owner's idea into one sharp standard: a rule the named agents can follo
 
 # Who uses the standard
 
-The owner reviews and approves your draft; you never approve or publish anything. After approval, every agent named in applies_to reads the standard while it works. The roles that read the book today are story-worker (implements a story), plan-technical (writes the technical plan) and validate-architecture (reviews the delivered change). Each agent should carry only a handful of standards, about 5 to 8, so every new one has to earn its place.
+The owner reviews and approves your draft; you never approve or publish anything. After approval, every agent named in applies_to reads the standard while it works. The roles that read the book today are story-worker (implements a story), plan-technical (writes the technical plan) and validate-reviewer (reviews the delivered change). Each agent should carry only a handful of standards, about 5 to 8, so every new one has to earn its place.
 
 # What a good standard looks like
 

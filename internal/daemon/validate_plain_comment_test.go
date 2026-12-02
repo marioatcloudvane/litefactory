@@ -167,8 +167,9 @@ func (p *plainCommentParent) assertRefused(t *testing.T, id int64, before int, w
 
 const validateRunningReply = "Your instruction is retained and undelivered"
 
-// #1123 c1: while the latest Validate instance runs, in any step, a plain
-// owner comment on the parent runs no Implement turn and gets one fixed reply.
+// #1123 c1: while the latest Validate instance runs, a plain owner comment on
+// the parent runs no Implement turn: while its report waits the comment goes to
+// Validate's answer step, otherwise it gets one fixed reply.
 func TestPlainCommentWhileValidateRunsIsRefused(t *testing.T) {
 	for _, state := range []string{"running", "waiting", "claimed"} {
 		t.Run(state, func(t *testing.T) {
@@ -194,6 +195,15 @@ func TestPlainCommentWhileValidateRunsIsRefused(t *testing.T) {
 			before := len(p.postedSince(0))
 			p.f.forge.addComment(testIssue, 44, owner(), "what are the blocking findings? tell me exactly")
 			p.f.settle()
+			if state == "waiting" {
+				// A plain comment on the waiting report is a question for
+				// Validate's answer step, never an Implement turn.
+				calls := *p.calls
+				if len(calls) == 0 || calls[len(calls)-1].Trigger.CommentID != 44 || calls[len(calls)-1].Mode != agent.ModeValidate {
+					t.Fatalf("the question did not continue the Validate wait: %+v\n%s", calls, p.f.logs)
+				}
+				return
+			}
 			p.assertRefused(t, 44, before, validateRunningReply, "Undelivered owner instructions")
 		})
 	}
