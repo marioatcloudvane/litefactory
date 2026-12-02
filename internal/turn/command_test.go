@@ -106,9 +106,9 @@ func TestParseCommand(t *testing.T) {
 		{name: "promote a story set", body: "  /approve-plan set abc123 \n", want: Command{Kind: KindPlanControl, Name: "/approve-plan", Text: "/approve-plan set abc123"}},
 		{name: "approve the assembled plan", body: "/approve-plan-set ref", want: Command{Kind: KindPlanControl, Name: "/approve-plan-set", Text: "/approve-plan-set ref"}},
 		{name: "request a new story", body: "/plan-new-story", want: Command{Kind: KindPlanControl, Name: "/plan-new-story", Text: "/plan-new-story"}},
+		{name: "approve the whole plan", body: "/approve", want: Command{Kind: KindPlanControl, Name: "/approve", Text: "/approve"}},
 
 		// Retired commands have no special status: all are unknown commands.
-		{name: "retired approve", body: "/approve", want: Command{Kind: KindUnknown, Name: "/approve"}},
 		{name: "retired include", body: "/include docs/spec.md", want: Command{Kind: KindUnknown, Name: "/include"}},
 		{name: "retired retry", body: "/retry", want: Command{Kind: KindUnknown, Name: "/retry"}},
 		{name: "retired reset", body: "/reset", want: Command{Kind: KindUnknown, Name: "/reset"}},
