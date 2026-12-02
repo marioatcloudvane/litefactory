@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/cloudvane/litefactory/internal/agentresult"
 	"github.com/cloudvane/litefactory/internal/store"
 )
 
@@ -12,6 +13,9 @@ type planPublication struct {
 	Intent  store.ReportDelivery        `json:"intent"`
 	Text    string                      `json:"text"`
 	Display *store.OwnerDecisionDisplay `json:"decision_display,omitempty"`
+	// Questions is the ordered list of a story question shown one at a time:
+	// the text holds the first, the factory posts the rest ([QuestionQueue]).
+	Questions []agentresult.Question `json:"questions,omitempty"`
 }
 
 func recoverPlanPublications(ctx context.Context, o Options, sessionID int64) error {

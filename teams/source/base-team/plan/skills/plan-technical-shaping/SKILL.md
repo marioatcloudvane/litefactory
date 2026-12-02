@@ -27,10 +27,11 @@ must confirm retirement against the exact displayed active candidate.
 Work the decisions in this order: reuse, extend through an existing extension
 point, modify while keeping the contract (one owning story), add new. Keep one
 row per central element, with its status: open, settled by the owner, or
-assumed. Plain reuse with no contract change is assumed, never asked. Ask the
-row whose answer changes the most other rows first; ties go to the row with the
-most affected callers or dependent stories. After each owner answer, mark the
-row settled, drop rows it made moot and re-rank. Every question comment shows
+assumed. Plain reuse with no contract change is assumed, never asked. Submit
+the open rows as questions in one ask, ranked: the row whose answer changes the
+most other rows first; ties go to the row with the most affected callers or
+dependent stories. The factory shows them one at a time and returns all answers
+in one pass. Then mark the rows settled, drop rows they made moot and re-rank. Every question comment shows
 a Working picture of settled, assumed (with a one-line reason, vetoed by
 naming it) and open rows, and the open count. The layout is yours. Soft cap of
 3 questions per story; the rest become assumptions. Assumptions the owner did

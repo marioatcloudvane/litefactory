@@ -37,21 +37,35 @@ func ownerInputQueued(trigger turn.Trigger, err error) bool {
 // access decision of its first comment, and the batch ends where that decision's
 // covered_through does, so the run's text is exactly the text the gate judged.
 func (d *Daemon) ownerBatch(ctx context.Context, t *task, trigger turn.Trigger, ownerID, upTo int64) (turn.Trigger, bool, error) {
+	members, reached, err := d.ownerBatchMembers(ctx, t, trigger, ownerID, upTo)
+	if err != nil || !reached {
+		return trigger, reached, err
+	}
+	return batchTrigger(trigger, members), true, nil
+}
+
+// ownerBatchMembers is the comments of the batch trigger opens (see
+// [Daemon.ownerBatch]), oldest first; the first is trigger itself.
+func (d *Daemon) ownerBatchMembers(ctx context.Context, t *task, trigger turn.Trigger, ownerID, upTo int64) ([]github.Comment, bool, error) {
 	if trigger.PlanReply == nil && trigger.CommentID > 0 && !store.IsFactoryTrigger(trigger.CommentID) && trigger.AuthorID == ownerID && ownerID != d.ticketIdentities(ctx).OwnerUserID {
 		bound, err := d.granteeBatchBound(ctx, t, trigger)
 		if err != nil {
-			return trigger, false, err
+			return nil, false, err
 		}
 		if bound == 0 {
-			return trigger, upTo == 0 || upTo == trigger.CommentID, nil
+			return []github.Comment{triggerComment(trigger)}, upTo == 0 || upTo == trigger.CommentID, nil
 		}
 		if upTo == 0 {
 			upTo = bound
 		} else if upTo > bound {
-			return trigger, false, nil
+			return nil, false, nil
 		}
 	}
-	return d.authorBatch(ctx, t, trigger, ownerID, upTo)
+	return d.authorBatchMembers(ctx, t, trigger, ownerID, upTo)
+}
+
+func triggerComment(trigger turn.Trigger) github.Comment {
+	return github.Comment{ID: trigger.CommentID, Body: trigger.Body, CreatedAt: trigger.CreatedAt, ReplyToCommentID: trigger.ReplyToCommentID}
 }
 
 // granteeBatchBound is the last comment a grantee trigger's allowed decision
@@ -88,10 +102,20 @@ func (d *Daemon) granteeBatchBound(ctx context.Context, t *task, trigger turn.Tr
 // authorBatch builds the batch of one authorized author's free-text comments
 // that trigger opens (see [Daemon.ownerBatch]).
 func (d *Daemon) authorBatch(ctx context.Context, t *task, trigger turn.Trigger, ownerID, upTo int64) (turn.Trigger, bool, error) {
-	if trigger.PlanReply != nil || trigger.CommentID <= 0 || store.IsFactoryTrigger(trigger.CommentID) || trigger.AuthorID != ownerID || !batchable(trigger.Body) {
-		return trigger, upTo == 0 || upTo == trigger.CommentID, nil
+	members, reached, err := d.authorBatchMembers(ctx, t, trigger, ownerID, upTo)
+	if err != nil || !reached {
+		return trigger, reached, err
 	}
-	members := []github.Comment{{ID: trigger.CommentID, Body: trigger.Body, CreatedAt: trigger.CreatedAt, ReplyToCommentID: trigger.ReplyToCommentID}}
+	return batchTrigger(trigger, members), true, nil
+}
+
+// authorBatchMembers collects the batch of one authorized author's free-text
+// comments that trigger opens (see [Daemon.ownerBatch]).
+func (d *Daemon) authorBatchMembers(ctx context.Context, t *task, trigger turn.Trigger, ownerID, upTo int64) ([]github.Comment, bool, error) {
+	members := []github.Comment{triggerComment(trigger)}
+	if trigger.PlanReply != nil || trigger.CommentID <= 0 || store.IsFactoryTrigger(trigger.CommentID) || trigger.AuthorID != ownerID || !batchable(trigger.Body) {
+		return members, upTo == 0 || upTo == trigger.CommentID, nil
+	}
 	size := len(trigger.Body)
 	for _, c := range t.queue {
 		if c.ID <= trigger.CommentID {
@@ -102,11 +126,11 @@ func (d *Daemon) authorBatch(ctx context.Context, t *task, trigger turn.Trigger,
 		}
 		qualified, err := d.qualifyReply(ctx, t.session.ID, c)
 		if err != nil {
-			return trigger, false, err
+			return nil, false, err
 		}
 		admission, err := d.admitReply(ctx, t.session.ID, c, qualified)
 		if err != nil {
-			return trigger, false, err
+			return nil, false, err
 		}
 		if !admission.Triggers() {
 			// Another grantee's comment is another author's instruction: it
@@ -117,7 +141,7 @@ func (d *Daemon) authorBatch(ctx context.Context, t *task, trigger turn.Trigger,
 			}
 			granted, _, _, err := d.hasOpenGrant(ctx, t, c)
 			if err != nil {
-				return trigger, false, err
+				return nil, false, err
 			}
 			if !granted {
 				continue
@@ -130,20 +154,26 @@ func (d *Daemon) authorBatch(ctx context.Context, t *task, trigger turn.Trigger,
 			break
 		}
 		if c, err = d.admittedOrdinaryComment(ctx, t, c); err != nil {
-			return trigger, false, err
+			return nil, false, err
 		}
 		if size += len(c.Body) + 64; size > ownerBatchLimit {
 			break
 		}
 		members = append(members, c)
 	}
+	if upTo > 0 && members[len(members)-1].ID != upTo {
+		return nil, false, nil
+	}
+	return members, true, nil
+}
+
+// batchTrigger is the trigger that answers with every member: the last
+// comment's identity and every member's text, oldest first.
+func batchTrigger(trigger turn.Trigger, members []github.Comment) turn.Trigger {
+	if len(members) < 2 {
+		return trigger
+	}
 	last := members[len(members)-1]
-	if upTo > 0 && last.ID != upTo {
-		return trigger, false, nil
-	}
-	if len(members) == 1 {
-		return trigger, true, nil
-	}
 	var b strings.Builder
 	for i, m := range members {
 		if i > 0 {
@@ -153,7 +183,7 @@ func (d *Daemon) authorBatch(ctx context.Context, t *task, trigger turn.Trigger,
 	}
 	out := trigger
 	out.CommentID, out.Body, out.CreatedAt, out.ReplyToCommentID = last.ID, b.String(), last.CreatedAt, last.ReplyToCommentID
-	return out, true, nil
+	return out
 }
 
 // batchable reports a comment that is plain owner input rather than a command.

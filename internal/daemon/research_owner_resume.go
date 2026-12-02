@@ -107,10 +107,24 @@ func (d *Daemon) claimGraphReply(ctx context.Context, t *task, trigger turn.Trig
 	if wait.State != "waiting" {
 		return trigger, nil
 	}
-	batch, _, err := d.ownerBatch(ctx, t, trigger, ownerID, 0)
+	members, _, err := d.ownerBatchMembers(ctx, t, trigger, ownerID, 0)
 	if err != nil {
 		return trigger, err
 	}
+	// The agent prepared several questions and the owner sees one at a time:
+	// until the last is answered, the next is posted and no agent runs.
+	queue, queued, err := turn.ResearchQuestionQueue(ctx, d.db, wait)
+	if err != nil {
+		return trigger, err
+	}
+	if queued {
+		if waiting, err := d.postQueuedQuestion(ctx, t, queue, members); err != nil {
+			return trigger, err
+		} else if waiting {
+			return trigger, errQueuedQuestionPosted
+		}
+	}
+	batch := batchTrigger(trigger, members)
 	_, err = AdmitGraphOwnerReply(ctx, d.db, instance.ID, ownerID, t.session.TaskRef, t.ref.String(), mode, github.Comment{ReplyToCommentID: batch.ReplyToCommentID, ID: batch.CommentID, Body: batch.Body, Author: github.User{ID: batch.AuthorID, Login: batch.Author}}, t.tickAt)
 	if err != nil {
 		return trigger, err

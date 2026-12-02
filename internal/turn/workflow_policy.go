@@ -154,6 +154,11 @@ func (p WorkflowPolicy) baseContext(questions bool) agentresult.Context {
 // lives in the graph file.
 func ResearchWorkflowPolicy() WorkflowPolicy {
 	return WorkflowPolicy{AcceptAfterProcessFailure: true, ValidateCompletion: researchNodeSize, Failure: researchFailureCandidate, Mode: agent.ModeResearch, Control: graphexec.ResearchControlPolicy(), Decode: agentresult.DecodeResearchNode, Contract: validateResearchComment, Render: func(r agentresult.Result, next string, ref naming.Ref, branch string) string {
+		// The owner sees one question at a time; the factory posts the rest.
+		var note string
+		if r.Questions, note = firstQueuedQuestion(r.Questions); note != "" {
+			next = note + " " + next
+		}
 		return renderResearchComment(r, next, researchArtifactLinks(ref, branch, r.Artifacts))
 	}, NextStep: researchNextStep, Artifacts: func(root, session string, r agentresult.Result) error {
 		return ValidateResearchArtifacts(root, session, r.Artifacts)
