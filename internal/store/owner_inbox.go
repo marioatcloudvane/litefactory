@@ -466,6 +466,17 @@ func projectInbox(ctx context.Context, q inboxQuery) ([]InboxDecision, []InboxCo
 					return nil, nil, e
 				}
 			}
+			if whole := state.Whole; whole != nil && whole.Approved == "" && whole.Published != "" && whole.Published == whole.Revision {
+				var purpose string
+				e = q.QueryRowContext(ctx, `SELECT d.purpose FROM report_deliveries d JOIN graph_comment_intents c ON c.delivery_key=d.delivery_key WHERE d.session_id=? AND c.node='plan_review' AND d.completed=1 AND d.comment_id>0 ORDER BY d.rowid DESC LIMIT 1`, s.ID).Scan(&purpose)
+				if e == nil {
+					if e = parentWait(purpose, "plan-review", "/approve"); e != nil {
+						return nil, nil, e
+					}
+				} else if !errors.Is(e, sql.ErrNoRows) {
+					return nil, nil, e
+				}
+			}
 			for _, story := range state.Stories {
 				w := story.Wait
 				if !planStoryWaitCurrent(&state, story) {
