@@ -682,13 +682,11 @@ func (rt *validateRuntimeState) heldPlainComment(ctx context.Context) (bool, err
 	return wait.State == "claimed" && wait.ReplyID == rt.req.Trigger.CommentID, nil
 }
 
-// ValidateShipOpen says a plain owner comment is the word "ship" for this
-// session's waiting Validate report: the latest Validate instance runs and
-// rests at its owner wait. Any other plain comment is not Validate's.
-func ValidateShipOpen(ctx context.Context, db *store.DB, sessionID int64, body string) (bool, error) {
-	if !IsValidateShipWord(body) {
-		return false, nil
-	}
+// ValidateCommentOpen says a plain owner comment on this session belongs to
+// its waiting Validate report: the latest Validate instance runs and rests at
+// its owner wait. The word "ship" ships the report; any other plain comment is
+// a question the answer step answers.
+func ValidateCommentOpen(ctx context.Context, db *store.DB, sessionID int64) (bool, error) {
 	instance, err := db.LatestWorkflowInstance(ctx, sessionID, string(agent.ModeValidate))
 	if errors.Is(err, store.ErrNotFound) {
 		return false, nil

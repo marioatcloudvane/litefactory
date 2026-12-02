@@ -216,6 +216,12 @@ func validateImplement(p *Implement, outcome string, ctx Context, d *Diagnostics
 	}
 }
 func validateAssessments(p *Validate, outcome string, ctx Context, d *Diagnostics) {
+	if ctx.AnswerRole {
+		if len(p.Stories) != 0 {
+			add(d, "$.result.payload.validate.stories", "forbidden", "no assessment from the answer step", "present stories", "Answer in the comment only.")
+		}
+		return
+	}
 	seen := map[string]bool{}
 	for i, s := range p.Stories {
 		sp := fmt.Sprintf("$.result.payload.validate.stories[%d]", i)

@@ -85,6 +85,8 @@ type ValidateFlowBindings struct {
 	// Reviewers starts the reviewer; Slots meters the run-slot pool.
 	Reviewers ValidateReviewRunner
 	Slots     ValidateSlots
+	// Answers starts the read-only agent that answers a plain owner comment.
+	Answers ValidateAnswerRunner
 	// Delivery supplies the trusted context of the owner steps: the forge, the
 	// delivery target, the branch head, the guarded push and the owner identity.
 	Delivery ValidateDelivery
@@ -118,13 +120,14 @@ func RegisterValidateFlow(specs *graphexec.Registry, activities *ActivityRegistr
 		graphexec.ValidateMergeAction:     ValidateMergeActivity{b},
 		graphexec.ValidateCloseAction:     ValidateCloseActivity{b},
 		graphexec.ValidateImplementAction: ValidateImplementActivity{b},
+		graphexec.ValidateAnswerAction:    ValidateAnswerActivity{b},
 	} {
 		if err := activities.Register(name, handler); err != nil {
 			return err
 		}
 	}
 	for _, spec := range []graphexec.ActionSpec{graphexec.DeliverSpec(agent.ModeValidate), graphexec.ValidateReviewSpec(), graphexec.ValidateOutcomeSpec(),
-		graphexec.ValidateResolveSpec(), graphexec.ValidateReportSpec(), graphexec.ValidateAskSpec(), graphexec.ValidatePushSpec(), graphexec.ValidateMergeSpec(), graphexec.ValidateCloseSpec(), graphexec.ValidateImplementSpec()} {
+		graphexec.ValidateResolveSpec(), graphexec.ValidateReportSpec(), graphexec.ValidateAskSpec(), graphexec.ValidatePushSpec(), graphexec.ValidateMergeSpec(), graphexec.ValidateCloseSpec(), graphexec.ValidateImplementSpec(), graphexec.ValidateAnswerSpec()} {
 		if _, ok := specs.Resolve(spec.Name); ok {
 			continue
 		}

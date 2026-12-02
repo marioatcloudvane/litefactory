@@ -350,6 +350,13 @@ func (h ValidateAskActivity) Execute(ctx context.Context, opts Options, req Acti
 		return ActivityResult{}, err
 	}
 	candidate := validateQuestionCandidate(st, report.Notice)
+	answer, err := latestValidateAnswer(ctx, opts, h.b.Profile, req.InstanceID)
+	if err != nil {
+		return ActivityResult{Diagnostic: err.Error()}, err
+	}
+	if answer != nil {
+		candidate.Comment = validateAnswerText(*answer) + "\n\n" + candidate.Comment
+	}
 	policy := ValidateWorkflowPolicy()
 	scope := policy.baseContext(true)
 	posted, key, err := opts.ResearchReporter.ReportWorkflowCandidate(ctx, source, req.Node, "question", candidate, scope, "", policy)

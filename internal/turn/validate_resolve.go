@@ -91,6 +91,11 @@ func (h ValidateResolveActivity) Execute(ctx context.Context, opts Options, req 
 		}
 		return validateResolveResult(outcome, "replayed", st)
 	}
+	if isValidateDiscussion(wait.ReplyBody) && !IsValidateShipWord(wait.ReplyBody) && slices.Contains(step.node.Outcomes, "answer") {
+		// A plain comment is a question: the answer step answers it and
+		// nothing is recorded or permitted.
+		return h.accept(ctx, opts, req, now, "answer", "owner comment")
+	}
 	cmd, err := ParseValidateCommand(wait.ReplyBody)
 	if err != nil {
 		return refuse("wait", "That reply changed nothing: "+err.Error()+". "+validateCommandHelp)
@@ -427,6 +432,12 @@ func replayedValidateReply(ctx context.Context, opts Options, st ValidateState, 
 		}
 	}
 	return "", false
+}
+
+// isValidateDiscussion says an owner reply is a plain comment, not a command.
+func isValidateDiscussion(body string) bool {
+	c := ParseCommand(body)
+	return c.Kind == KindFreeText && c.Name == "" && strings.TrimSpace(body) != "" && !strings.HasPrefix(strings.TrimSpace(body), "/")
 }
 
 // validateShipSettlesTicketDecisions says a criterion still waits for a check

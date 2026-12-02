@@ -134,6 +134,7 @@ func bindValidate(ctx context.Context, opts Options, req Request, entry store.Va
 		},
 		Repo:      repo,
 		Reviewers: agents,
+		Answers:   agents,
 		Slots:     cfg.Slots,
 		Delivery: ValidateDelivery{
 			Code:     cfg.Code,
@@ -563,6 +564,20 @@ func (r *validateReviewers) runReadOnlyNode(ctx context.Context, l validateNodeL
 	}
 	result := snapshot.Result
 	return &result, nil
+}
+
+// Answer starts the answer agent on its read-only checkout and returns its
+// retained result. It shares the reviewers' single result writer per task.
+func (r *validateReviewers) Answer(ctx context.Context, req ValidateAnswerRequest) (*agentresult.Result, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if req.Checkout == "" || req.InstanceID < 1 || req.NodeAttemptID < 1 || req.Attempt == "" || !req.Scope.AnswerRole {
+		return nil, errors.New("the answer agent needs a read-only checkout, its step and its scope")
+	}
+	if _, ok := r.definition.Nodes[req.Node]; !ok {
+		return nil, fmt.Errorf("no answer role is captured for %q", req.Node)
+	}
+	return r.runReadOnlyNode(ctx, validateNodeLaunch{Node: req.Node, Label: "answer agent", InstanceID: req.InstanceID, NodeAttemptID: req.NodeAttemptID, Attempt: req.Attempt, Checkout: req.Checkout, Prompt: req.Prompt, Scope: req.Scope})
 }
 
 // Recover finds the result a reviewer or the reporter already submitted under

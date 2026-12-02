@@ -22,6 +22,7 @@ Validate also starts by itself after Implement has merged every story if `valida
 - `/validate-implement [what to change]` sends the findings and failing tests back to Implement on the same branch; Validate runs again on the new head.
 - `/validate-check <criterion> pass|fail [-- note]` records your own check.
 - `/validate-push`, `/validate-merge` and `/validate-close` are the single steps.
+- Any other plain comment is a question: one read-only agent answers it from the report and the tested commit. The answer is advice; it decides nothing.
 
 No reply needs a revision or a digest. A reply from someone else changes nothing. If the branch moved after the test, delivery is refused until `/validate` tested the new head. Validate counts as delivered only after the merge and the close both succeeded.
 

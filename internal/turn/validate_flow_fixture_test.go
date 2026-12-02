@@ -77,6 +77,27 @@ func (r *flowReviewers) roles() []string {
 	return out
 }
 
+// flowAnswers is a fake answer agent. It records every question.
+type flowAnswers struct {
+	mu    sync.Mutex
+	asked []ValidateAnswerRequest
+	err   error
+}
+
+func (a *flowAnswers) Answer(_ context.Context, req ValidateAnswerRequest) (*agentresult.Result, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.asked = append(a.asked, req)
+	if a.err != nil {
+		return nil, a.err
+	}
+	return &agentresult.Result{Outcome: "completed", Comment: "AC-002 needs a person to open the page.", Payload: agentresult.Payload{Validate: &agentresult.Validate{}}}, nil
+}
+
+func (a *flowAnswers) Recover(context.Context, string) (*agentresult.Result, bool, error) {
+	return nil, false, nil
+}
+
 // goodReview answers every required finding: a criterion is satisfied only when
 // a passed suite command can be cited, otherwise it is unverified.
 func goodReview(req ValidateReviewRequest) *agentresult.Result {
@@ -128,6 +149,7 @@ type flowFixture struct {
 
 	slots     *flowSlots
 	reviewers *flowReviewers
+	answers   *flowAnswers
 	stories   []ValidateStory
 	delivery  ValidateDelivery
 	b         ValidateFlowBindings
@@ -159,7 +181,7 @@ func newFlowFixtureOn(t *testing.T, forge string, global ...bool) *flowFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &flowFixture{t: t, db: db, clock: time.Date(2026, 10, 6, 12, 0, 0, 0, time.UTC), slots: &flowSlots{free: 3}, reviewers: &flowReviewers{retained: map[string]*agentresult.Result{}}}
+	f := &flowFixture{t: t, db: db, clock: time.Date(2026, 10, 6, 12, 0, 0, 0, time.UTC), slots: &flowSlots{free: 3}, reviewers: &flowReviewers{retained: map[string]*agentresult.Result{}}, answers: &flowAnswers{}}
 	f.opts = Options{DB: db}
 
 	f.repo = gittest.New(t)
@@ -251,6 +273,7 @@ func (f *flowFixture) register() {
 		Stories:   func(context.Context, Options, ActivityRequest) ([]ValidateStory, error) { return f.stories, nil },
 		Repo:      f.suiteRepo,
 		Reviewers: f.reviewers,
+		Answers:   f.answers,
 		Slots:     f.slots,
 		Delivery:  f.delivery,
 		Now:       func() time.Time { return f.clock },

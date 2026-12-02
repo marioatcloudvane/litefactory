@@ -111,3 +111,16 @@ func TestDecodeValidateNode(t *testing.T) {
 		t.Error("a Spike invocation decoded as Validate")
 	}
 }
+
+// The answer step carries its answer in the comment and no assessment.
+func TestAnswerRoleTakesNoAssessment(t *testing.T) {
+	ctx := Context{SchemaVersion: SchemaVersion, Mode: "validate", WorkflowVersion: 2, AnswerRole: true}
+	answer := Result{Outcome: "completed", Comment: "It fails on main too.", Payload: Payload{Validate: &Validate{}}}
+	if d := ValidateResult(answer, ctx); !d.Valid {
+		t.Fatalf("answer refused: %+v", d.Diagnostics)
+	}
+	answer.Payload.Validate.Stories = []AssessmentStory{{Story: "s1"}}
+	if d := ValidateResult(answer, ctx); d.Valid {
+		t.Fatal("an answer with an assessment was accepted")
+	}
+}

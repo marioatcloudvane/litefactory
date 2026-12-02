@@ -2,6 +2,7 @@ package turn
 
 import (
 	"path"
+	"sort"
 	"strings"
 	"testing"
 
@@ -38,7 +39,8 @@ func TestValidateShipsOneReviewerAndOneGraph(t *testing.T) {
 			roles = append(roles, name)
 		}
 	}
-	if len(graphs) != 1 || strings.Join(roles, ",") != "validate-reviewer.md" {
+	sort.Strings(roles)
+	if len(graphs) != 1 || strings.Join(roles, ",") != "validate-answer.md,validate-reviewer.md" {
 		t.Fatalf("shipped package: graphs=%v roles=%v", graphs, roles)
 	}
 	if _, ok := definition.Nodes[validateReviewNode(agent.ReviewRoleReviewer)]; !ok {
@@ -50,7 +52,7 @@ func TestValidateShipsOneReviewerAndOneGraph(t *testing.T) {
 	}
 	for _, n := range definition.Profile.Nodes {
 		if n.Action == "lf_agent" {
-			t.Errorf("unexpected agent node %s: the reviewer is started by the review step", n.Name)
+			t.Errorf("unexpected agent node %s: the reviewer and the answer agent are started by their steps", n.Name)
 		}
 	}
 }

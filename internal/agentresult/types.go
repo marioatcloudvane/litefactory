@@ -65,6 +65,9 @@ type Context struct {
 	// reviewer covers every criterion and the code review. Empty requires
 	// every criterion and review.
 	ReviewRole string
+	// AnswerRole is set only for Validate's answer step: its result carries
+	// the answer as its comment and no assessment.
+	AnswerRole bool
 	// CoordinatorRole is set only for an Implement agent that runs on the
 	// parent's (coordinator's) session, such as the sync resolver. It works on
 	// the feature branch, not on a story, so its result names no story and a

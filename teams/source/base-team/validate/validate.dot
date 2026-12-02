@@ -15,7 +15,10 @@
 // only after the close step closed the issues. /validate-implement hands the
 // findings back to Implement on the same feature branch; Validate runs again
 // on the new head when Implement finishes. /validate-check records the owner's
-// own check of one criterion. Every remote effect is its own step, reached only
+// own check of one criterion. Any other plain comment is a question: one
+// read-only agent answers it from the report and the tested commit, and the
+// answer is shown with the next owner wait. It decides and permits nothing.
+// Every remote effect is its own step, reached only
 // from the owner's own command, and acts only on the tested commit.
 digraph validate {
  graph [team="{{team}}", mode="validate", profile_version="1", start="suite"];
@@ -30,7 +33,8 @@ digraph validate {
  outcome [lf_action="lf_validate_outcome", lf_outcomes="assessed,handed_back,blocked", lf_suite="suite"];
 
  // ---- Owner side --------------------------------------------------------------
- owner_resolve   [lf_action="lf_validate_resolve", lf_outcomes="wait,push,merge,close,implement,stale", lf_suite="suite"];
+ owner_resolve   [lf_action="lf_validate_resolve", lf_outcomes="wait,push,merge,close,implement,stale,answer", lf_suite="suite"];
+ owner_answer    [lf_action="lf_validate_answer", lf_outcomes="done,retry", lf_roles="validate-answer", lf_skills="validate-answer,{{stack_skill}}"];
  owner_report    [lf_action="lf_validate_report", lf_outcomes="done"];
  owner_ask       [lf_action="lf_validate_ask", lf_outcomes="published", lf_source="owner_resolve"];
  owner_push      [lf_action="lf_deliver", lf_operation="push", lf_outcomes="done"];
@@ -61,6 +65,9 @@ digraph validate {
  owner_resolve -> owner_merge     [lf_on="merge"];
  owner_resolve -> owner_close     [lf_on="close"];
  owner_resolve -> owner_implement [lf_on="implement"];
+ owner_resolve -> owner_answer    [lf_on="answer"];
+ owner_answer  -> owner_report    [lf_on="done"];
+ owner_answer  -> owner_answer    [lf_on="retry"];
 
  owner_push      -> owner_resolve  [lf_on="done"];
  owner_merge     -> owner_resolve  [lf_on="done"];

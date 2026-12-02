@@ -298,7 +298,7 @@ func TestStandardsGrantFollowsPinnedNode(t *testing.T) {
 // family ledger confirms the call once even when the request is replayed.
 func TestGrantedRoleOnLinearTaskReadsPublishedStandards(t *testing.T) {
 	for _, c := range []struct{ mode, role, standard string }{
-		{"validate", "validate-architecture", "layering"},
+		{"validate", "validate-reviewer", "layering"},
 		{"plan", "plan-technical", "design"},
 		{"implement", "story-worker", "errors"},
 	} {

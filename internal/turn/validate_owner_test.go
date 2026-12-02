@@ -215,6 +215,42 @@ func TestOwnerCheckRecordsAVerdict(t *testing.T) {
 	}
 }
 
+// A plain question gets one read-only answer with the next wait; it records
+// and permits nothing.
+func TestOwnerPlainQuestionIsAnsweredAndDecidesNothing(t *testing.T) {
+	o := newOwnerFixture(t)
+	o.mixed()
+	o.say("Why is AC-002 still open?")
+	if len(o.answers.asked) != 1 {
+		t.Fatalf("answer agent asked %d times", len(o.answers.asked))
+	}
+	q := o.answers.asked[0]
+	if !q.Scope.AnswerRole || q.Checkout == "" || !strings.HasSuffix(q.Node, ":validate-answer") || !strings.Contains(q.Prompt, "Why is AC-002 still open?") {
+		t.Fatalf("request %+v", q)
+	}
+	var ask string
+	for _, c := range o.forge.comments {
+		if strings.Contains(c.Body, "**Answer:**") {
+			ask = c.Body
+		}
+	}
+	if !strings.Contains(ask, "needs a person to open the page") || !strings.Contains(ask, "decides and permits nothing") {
+		t.Fatalf("no answer posted:\n%s", ask)
+	}
+	st := o.state()
+	if f, _ := st.finding("story-002:AC-002"); f.Verdict != nil || len(o.forge.pushes) != 0 {
+		t.Fatalf("a question recorded something: %+v pushes %v", f, o.forge.pushes)
+	}
+	if out := o.resolveOutcomes(); out[len(out)-1] != "answer" {
+		t.Fatalf("outcomes %v", out)
+	}
+	// The next reply still works.
+	o.say("ship")
+	if o.currentNode() != "delivered" {
+		t.Fatalf("node %s notice %q", o.currentNode(), o.notice())
+	}
+}
+
 // A refused reply says why and how to go on, and changes nothing.
 func TestOwnerUnknownReplyIsRefusedWithHelp(t *testing.T) {
 	o := newOwnerFixture(t)

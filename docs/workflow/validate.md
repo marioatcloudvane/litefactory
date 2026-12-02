@@ -14,7 +14,9 @@ Comment `/validate` (bare or with text) once Implement has merged every story.
 2. **One review.** One read-only reviewer (role `validate-reviewer`) reads that
    commit and judges every acceptance criterion of every story, plus one code
    review per story. It cites passing test commands as proof; what needs a
-   person is marked as your check.
+   person is marked as your check. It reads the standards for
+   `validate-reviewer` and those still addressed to the retired reviewer roles
+   (`validate-architecture`, `validate-acceptance`, `validate-code`).
 3. **One report.** The factory writes one short comment and edits it in place:
    green or red, the failing commands with the end of their output, one line
    per criterion (met / not met / needs your check), the code review in one
@@ -36,6 +38,7 @@ waiting now.
 | `/validate-check <criterion> pass\|fail [-- note]` | Records your own check of a criterion (`AC-002` or `story-001:AC-002`). |
 | `/validate-push`, `/validate-merge`, `/validate-close` | The single delivery steps, if you want them one by one. |
 | `/return <text>` | Like `/validate-implement` with required text. |
+| any other plain comment | A question: one read-only agent (role `validate-answer`) answers it from the report and the tested commit, posted with the next wait. Advice only; it records and permits nothing. |
 
 ## What protects you
 

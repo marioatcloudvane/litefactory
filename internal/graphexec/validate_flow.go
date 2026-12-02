@@ -24,13 +24,16 @@ const (
 	ValidatePushAction    = "lf_validate_push"
 	ValidateMergeAction   = "lf_validate_merge"
 	ValidateCloseAction   = "lf_validate_close"
+	// ValidateAnswerAction answers one plain owner comment with one read-only
+	// agent. The answer is advice: it records and permits nothing.
+	ValidateAnswerAction = "lf_validate_answer"
 	// ValidateImplementAction reopens the stories with findings and starts the
 	// parent's Implement coordinator on the same feature branch.
 	ValidateImplementAction = "lf_validate_implement"
 )
 
 // ValidateResolveOutcomes are the outcomes of resolving the owner's reply.
-var ValidateResolveOutcomes = []string{"wait", "push", "merge", "close", "stale", "implement"}
+var ValidateResolveOutcomes = []string{"wait", "push", "merge", "close", "stale", "implement", "answer"}
 
 // ValidateEnds are the three ends of the Validate graph, which are also the
 // outcomes of the outcome step.
@@ -97,8 +100,14 @@ func ValidateImplementSpec() ActionSpec {
 	return ActionSpec{Name: ValidateImplementAction, Mode: agent.ModeValidate, Outcomes: []string{"started"}}
 }
 
+// ValidateAnswerSpec declares the step that answers a plain owner comment:
+// done once the answer is recorded, retry while it waits for a run slot.
+func ValidateAnswerSpec() ActionSpec {
+	return ActionSpec{Name: ValidateAnswerAction, Mode: agent.ModeValidate, Outcomes: []string{"done", "retry"}}
+}
+
 // ValidateSpecs lists every action of the Validate graph, the agent aside.
 func ValidateSpecs() []ActionSpec {
 	return []ActionSpec{ValidateSuiteSpec(), ValidateReviewSpec(), ValidateOutcomeSpec(),
-		ValidateResolveSpec(), ValidateReportSpec(), ValidateAskSpec(), ValidatePushSpec(), ValidateMergeSpec(), ValidateCloseSpec(), ValidateImplementSpec()}
+		ValidateResolveSpec(), ValidateReportSpec(), ValidateAskSpec(), ValidatePushSpec(), ValidateMergeSpec(), ValidateCloseSpec(), ValidateImplementSpec(), ValidateAnswerSpec()}
 }
