@@ -94,6 +94,18 @@ For a requested change to an unpromoted proposal, return the complete revised se
 not a partial one. Once the set is promoted or has stories, answer questions or
 explain why a requested replacement cannot be applied.
 
+## The whole plan you author
+
+Only the plan stage returns a storyplan, and the plan stage returns nothing else.
+payload.plan.storyplan is `{"stories": [...]}`: 1 to 12 complete story drafts in
+build order, keyed `story-001`, `story-002`, … Each draft has every field an
+acceptance-stage draft needs (architecture with a general decision, criteria,
+tasks linked to criteria and owner roles) and no questions. A story's
+`dependencies.story_keys` names only earlier keys of the same plan. The factory
+publishes the plan; the owner approves it once with `/approve`, and only then does
+the factory create the stories. A changed plan is a new plan that needs a new
+approval.
+
 ## The story set you author
 
 Only the set stage returns a storyset. The set stage runs once for the whole parent

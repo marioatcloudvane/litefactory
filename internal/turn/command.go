@@ -36,10 +36,10 @@ var bareInstructions = map[string]string{
 }
 
 // PlanControlCommands are the owner's graph Plan controls on the parent issue:
-// promoting a proposed story set, approving the assembled plan and requesting
-// a new story. They are not modes; the graph Plan runtime interprets the
+// promoting a proposed story set, approving the assembled plan, requesting a
+// new story and approving the one whole plan with a bare `/approve`. They are not modes; the graph Plan runtime interprets the
 // comment body exactly, so the parser only has to deliver it to a Plan turn.
-var PlanControlCommands = []string{"/approve-plan", "/approve-plan-set", "/plan-new-story"}
+var PlanControlCommands = []string{"/approve-plan", "/approve-plan-set", "/plan-new-story", PlanApproveCommand}
 
 // CommandKind is what a comment body turned out to be asking for.
 //
@@ -287,7 +287,7 @@ func ParseCommand(body string) Command {
 		return Command{Kind: KindSchedule, Name: name, Text: strings.TrimSpace(rest), Tagged: tagged}
 	case ConfirmCommand:
 		return Command{Kind: KindConfirm, Name: name, Text: strings.TrimSpace(rest), Tagged: tagged}
-	case PlanControlCommands[0], PlanControlCommands[1], PlanControlCommands[2]:
+	case PlanControlCommands[0], PlanControlCommands[1], PlanControlCommands[2], PlanControlCommands[3]:
 		return Command{Kind: KindPlanControl, Name: name, Text: strings.TrimSpace(body), Tagged: tagged}
 	case ValidateRepairCommand, ValidateCheckCommand, ValidateFindingCommand, ValidatePushCommand, ValidateMergeCommand, ValidateCloseCommand, ValidateShipCommand, ValidateImplementCommand, ValidateReturnCommand, ValidateFactoryBugCommand:
 		return Command{Kind: KindValidateControl, Name: name, Text: strings.TrimSpace(body), Tagged: tagged}
