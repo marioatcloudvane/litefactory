@@ -514,9 +514,10 @@ func (r *planGraphRuntime) admitReply(ctx context.Context) error {
 	if argument, ok := planSetPromotionArgument(r.req.Trigger.Body); ok {
 		return r.promoteSet(ctx, s, rev, argument)
 	}
-	if strings.HasPrefix(strings.TrimSpace(commandtext.Normalize(r.req.Trigger.Body)), "/approve-plan-set ") {
+	if line, _ := planbrief.PlanCommandLine(r.req.Trigger.Body); line == "/approve-plan-set" || strings.HasPrefix(line, "/approve-plan-set ") {
+		target := "/approve-plan-set " + s.PlanSetRevision()
 		if slices.Contains(s.ConsumedReplies, r.req.Trigger.CommentID) && s.AssembledApproval == s.PlanSetRevision() {
-			return r.opts.DB.ResolveOwnerDecisionTarget(ctx, r.parentRef.String(), "/approve-plan-set", strings.TrimSpace(commandtext.Normalize(r.req.Trigger.Body)))
+			return r.opts.DB.ResolveOwnerDecisionTarget(ctx, r.parentRef.String(), "/approve-plan-set", target)
 		}
 		if err = s.ApproveAssembled(r.ownerID, r.req.Trigger.AuthorID, r.req.Trigger.CommentID, r.req.Trigger.Body, r.scope); err != nil {
 			if errors.Is(err, planbrief.ErrPlanAssembledStale) {
@@ -527,7 +528,7 @@ func (r *planGraphRuntime) admitReply(ctx context.Context) error {
 		if err = r.persist(ctx, s, rev); err != nil {
 			return err
 		}
-		return r.opts.DB.ResolveOwnerDecisionTarget(ctx, r.parentRef.String(), "/approve-plan-set", strings.TrimSpace(commandtext.Normalize(r.req.Trigger.Body)))
+		return r.opts.DB.ResolveOwnerDecisionTarget(ctx, r.parentRef.String(), "/approve-plan-set", target)
 	}
 	if key, ok := planStoryCommandKey(r.req.Trigger.Body); ok {
 		return r.applyParentStoryCommand(ctx, s, key)

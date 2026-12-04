@@ -170,8 +170,7 @@ func TestPlanPromote_RetryAfterReservationWithoutStateWriteReusesOrdinals(t *tes
 	}
 }
 
-// An approval for an older revision, a malformed command, a missing set and a
-// non-owner author are each refused with an explanation, and nothing is reserved,
+// An approval for an older revision, a missing set and a non-owner author are each refused with an explanation, and nothing is reserved,
 // promoted or consumed.
 func TestPlanPromote_RefusalsExplainAndChangeNothing(t *testing.T) {
 	f, base, _, _ := graphSetFixture(t, func(int) setAnswer { return setAnswer{} })
@@ -189,12 +188,8 @@ func TestPlanPromote_RefusalsExplainAndChangeNothing(t *testing.T) {
 	}{
 		{"wrapped stale", 7, "`" + promoteCommand(older) + "`", []string{"not the current story set"}},
 		{"wrapped non-owner", 99, "`" + promoteCommand(current) + "`", []string{"only the authenticated owner"}},
-		{"wrapped trailing text", 7, "`" + promoteCommand(current) + "`\r\nmore", []string{"exact text"}},
 		{"older revision", 7, promoteCommand(older), []string{"not the current story set", "revision " + current, promoteCommand(current)}},
 		{"unknown revision", 7, promoteCommand(strings.Repeat("0", 64)), []string{"not the current story set", current}},
-		{"no revision", 7, "/approve-plan set", []string{"exact text", current}},
-		{"extra words", 7, promoteCommand(current) + " and change the second story", []string{"exact text"}},
-		{"short revision", 7, promoteCommand(current[:12]), []string{"exact text"}},
 		{"not the owner", 99, promoteCommand(current), []string{"only the authenticated owner", current}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -223,6 +218,25 @@ func TestPlanPromote_RefusalsExplainAndChangeNothing(t *testing.T) {
 			t.Fatalf("an older approval disturbed the promoted set: %+v", state.StorySet)
 		}
 	})
+}
+
+// A bare promotion, or one with text after the command or the revision, binds
+// to the one proposed set.
+func TestPlanPromote_BareOrTrailingTextPromotesTheProposedSet(t *testing.T) {
+	for i, body := range []string{"/approve-plan set", "/approve-plan set looks good", "", "`%s`\r\nmore"} {
+		f, base, _, _ := graphSetFixture(t, func(int) setAnswer { return setAnswer{} })
+		current := saveProposedSet(t, f, promoteEntries()[:2])
+		switch body {
+		case "":
+			body = promoteCommand(current) + " and change the second story"
+		case "`%s`\r\nmore":
+			body = "`" + promoteCommand(current) + "`\r\nmore"
+		}
+		mustProgress(t, promoteRuntime(f, base, int64(970+i), 7, body).admitReply(t.Context()))
+		if state := graphPlanState(t, f); !state.StorySet.Promoted || state.StorySet.PromotedRevision != current {
+			t.Fatalf("%q did not promote the proposed set: %+v", body, state.StorySet)
+		}
+	}
 }
 
 // The hyphenated final-plan approval is a different command and never promotes a
