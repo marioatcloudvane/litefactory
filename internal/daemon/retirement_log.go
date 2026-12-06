@@ -60,8 +60,10 @@ func retirementSource(taskRef string) string {
 	return "github_get_issue"
 }
 
-// LogRetirement emits value-only evidence at default visibility. Never include
-// response bodies, file contents, URLs with credentials or raw command errors.
+// LogRetirement emits value-only evidence. Routine observation and resource
+// lines are debug; the sweep logs one summary line per pass. Warnings and
+// errors keep their level. Never include response bodies, file contents, URLs
+// with credentials or raw command errors.
 func LogRetirement(ctx context.Context, log *slog.Logger, sweep, phase string, preview bool, e RetirementEvaluation) {
 	if log == nil {
 		return
@@ -74,7 +76,7 @@ func LogRetirement(ctx context.Context, log *slog.Logger, sweep, phase string, p
 		slog.String("retention_source", e.RetentionSource), slog.Time("retention_at", e.RetentionAt), slog.Time("expires_at", e.ExpiresAt),
 		slog.String("base_sha", e.Git.BaseSHA), slog.String("local_sha", e.Git.LocalSHA), slog.String("remote_sha", e.Git.RemoteSHA),
 	}
-	level := slog.LevelInfo
+	level := slog.LevelDebug
 	if e.Error != nil || e.IssueError != "" {
 		level = slog.LevelWarn
 	}

@@ -49,7 +49,7 @@ func runAndHarvest(ctx context.Context, opts Options, prep *preparation, result 
 			return result, err
 		}
 	}
-	prep.validateScope = func(check context.Context) (string, error) { return validateApprovedRelationships(check, opts, prep) }
+	prep.validateScope = func(check context.Context) error { return validateApprovedRelationships(check, opts, prep) }
 	prep.meterDB = opts.DB
 	prep.mcpRuntime = opts.MCP
 	prep.submissionOptions = &SubmissionSessionOptions{DB: opts.DB, Progress: opts.StoryProgress, Paths: opts.Paths, RunID: prep.run.ID, Worktree: prep.worktree.Path(), Bundle: prep.promptInput.ApprovedStories, Validation: prep.promptInput.Validation}
@@ -120,16 +120,13 @@ func runAndHarvest(ctx context.Context, opts Options, prep *preparation, result 
 		}
 	}
 	if runResult != nil && prep.promptInput.ApprovedStories != nil {
-		drift, checkErr := prep.validateScope(collectionCtx)
-		if checkErr != nil {
-			drift += "\nApproved story relationship could not be confirmed after execution: " + checkErr.Error()
+		note := prep.scopeNote
+		if checkErr := prep.validateScope(collectionCtx); checkErr != nil {
+			note += "\nApproved story relationship could not be confirmed after execution: " + checkErr.Error()
 		}
-		if drift == "" {
-			drift = prep.scopeDrift
-		}
-		if drift != "" {
+		if note = strings.TrimSpace(note); note != "" {
 			runResult = runResult.Clone()
-			runResult.ResultText += "\n\nFactory scope observation:\n" + drift
+			runResult.ResultText += "\n\nFactory scope observation:\n" + note
 		}
 	}
 	// Rebuilt from the preparation as it finally stood, because the fallback may

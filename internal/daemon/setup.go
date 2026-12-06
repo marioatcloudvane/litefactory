@@ -231,7 +231,7 @@ func Open(ctx context.Context, s Setup) (*Daemon, Startup, error) {
 	if err != nil {
 		return nil, Startup{}, err
 	}
-	s.Logger.InfoContext(ctx, "factory Go cache routing", slog.String("main", caches.Main), slog.String("reviewer", caches.Reviewer), slog.String("automatic_cleanup", "unavailable"))
+	s.Logger.InfoContext(ctx, "factory Go cache routing", slog.String("main", caches.Main), slog.String("reviewer", caches.Reviewer), slog.Bool("cleaned_on_low_disk", s.Config.Settings.MinFreeDiskGB > 0))
 	gitBinary, err := git.Resolve(ctx)
 	if err != nil {
 		return nil, Startup{}, fmt.Errorf("the daemon needs git: %w", err)
@@ -707,6 +707,8 @@ func Open(ctx context.Context, s Setup) (*Daemon, Startup, error) {
 			Runs: s.DB, RunsDir: s.Paths.RunsDir(), RetainDays: s.Config.Settings.ArchiveRetainDays, Logger: s.Logger,
 		}), NewArchiveBundlesStep(ArchiveBundlesOptions{
 			Root: s.Paths.BundlesDir(), Tasks: s.DB, Logger: s.Logger,
+		}), NewPayloadRetentionStep(PayloadRetentionOptions{
+			Store: s.DB, RetainDays: s.Config.Settings.PayloadRetainDays, Logger: s.Logger,
 		})}},
 		Housekeeping: HousekeepingOptions{
 			DBPath:           s.Paths.DBPath(),

@@ -8,7 +8,6 @@ import (
 
 	"github.com/cloudvane/litefactory/internal/agent"
 	"github.com/cloudvane/litefactory/internal/alerts"
-	"github.com/cloudvane/litefactory/internal/bugchecks"
 	"github.com/cloudvane/litefactory/internal/store"
 )
 
@@ -64,14 +63,12 @@ func (d *Daemon) observeAlerts(ctx context.Context, at time.Time) (resultErr err
 			}
 		}
 	}()
-	read := d.freeDiskBytes
-	if read == nil {
-		read = bugchecks.FreeDiskBytes
-	}
+	// The same reading as the run guard: below the threshold the Go build
+	// cache is cleaned first, so the owner hears of a hold only when one starts.
 	var free uint64
 	var probeErr error
 	if d.diskPath != "" && d.minFreeDiskBytes > 0 {
-		free, probeErr = read(d.diskPath)
+		free, probeErr = d.readFreeDisk(ctx)
 	}
 	if err := d.alerts.Disk(ctx, at, free, d.minFreeDiskBytes, probeErr); err != nil {
 		return err

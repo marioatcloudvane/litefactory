@@ -143,12 +143,28 @@ func (db *DB) pinWorkflowPlanContext(ctx context.Context, source *JudgeSource) e
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
+	type savedPlan struct {
+		revision int64
+		raw      []byte
+	}
+	var saved []savedPlan
 	for rows.Next() {
-		var revision int64
-		var raw []byte
-		if err = rows.Scan(&revision, &raw); err != nil {
-			return err
+		var p savedPlan
+		if err = rows.Scan(&p.revision, &p.raw); err != nil {
+			return errors.Join(err, rows.Close())
+		}
+		saved = append(saved, p)
+	}
+	if err = errors.Join(rows.Err(), rows.Close()); err != nil {
+		return err
+	}
+	// Blobs are read after the rows are closed: the store has one connection.
+	blobs := newBlobCache(db.sql)
+	for _, p := range saved {
+		revision := p.revision
+		raw, e := expandPlanState(ctx, blobs, p.raw)
+		if e != nil {
+			return e
 		}
 		var state planbrief.PlanState
 		if json.Unmarshal(raw, &state) != nil {
@@ -183,7 +199,7 @@ func (db *DB) pinWorkflowPlanContext(ctx context.Context, source *JudgeSource) e
 		source.PlanContextGap = ""
 		return err
 	}
-	return rows.Err()
+	return nil
 }
 
 // workflowResearchAcceptedResult proves the graph projection against only the

@@ -75,18 +75,22 @@ func serializedWorkflowProvenance(p WorkflowProvenance) ([]byte, error) {
 
 // GetWorkflowCapture loads an exact retained launch, with bounded reads and integrity checks.
 func (db *DB) GetWorkflowCapture(ctx context.Context, id int64) (WorkflowCapture, error) {
-	return scanWorkflowCapture(db.sql.QueryRowContext(ctx, `SELECT id,session_id,trigger_id,instance_id,content_digest,topology_digest,files,provenance,files_digest FROM research_launch_definitions WHERE id=? AND length(files)<=16777216 AND (provenance IS NULL OR length(provenance)<=2097152)`, id))
+	return db.scanWorkflowCapture(ctx, db.sql.QueryRowContext(ctx, `SELECT id,session_id,trigger_id,instance_id,content_digest,topology_digest,files,provenance,files_digest,files_refs FROM research_launch_definitions WHERE id=? AND length(files)<=16777216 AND (provenance IS NULL OR length(provenance)<=2097152)`, id))
 }
 
-func scanWorkflowCapture(row scanner) (WorkflowCapture, error) {
+func (db *DB) scanWorkflowCapture(ctx context.Context, row scanner) (WorkflowCapture, error) {
 	var c WorkflowCapture
 	var metadata []byte
-	var fileDigest sql.NullString
-	if err := row.Scan(&c.ID, &c.SessionID, &c.TriggerID, &c.InstanceID, &c.ContentDigest, &c.TopologyDigest, &c.Files, &metadata, &fileDigest); err != nil {
+	var fileDigest, refs sql.NullString
+	if err := row.Scan(&c.ID, &c.SessionID, &c.TriggerID, &c.InstanceID, &c.ContentDigest, &c.TopologyDigest, &c.Files, &metadata, &fileDigest, &refs); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return c, ErrNotFound
 		}
 		return c, err
+	}
+	var err error
+	if c.Files, err = joinCaptureFiles(ctx, db.sql, c.Files, refs); err != nil {
+		return WorkflowCapture{}, err
 	}
 	if len(c.Files) == 0 || (fileDigest.Valid && fileDigest.String != captureBytesDigest(c.Files)) {
 		return WorkflowCapture{}, graphInvariant("retained workflow files digest mismatch")
@@ -150,15 +154,14 @@ func (db *DB) WorkflowCaptureForAdmission(ctx context.Context, sessionID, trigge
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return WorkflowCapture{}, err
 	}
-	// Historical evidence is usable only when one launch can be attributed to
-	// this saved instance. Missing or ambiguous evidence must not select anew.
-	var count int
-	err = db.sql.QueryRowContext(ctx, `SELECT COUNT(*),COALESCE(MIN(id),0) FROM research_launch_definitions WHERE instance_id=?`, instance.ID).Scan(&count, &id)
+	// The newest launch is the one the instance runs on now: every later launch
+	// or re-pin appends one. Missing evidence must not select anew.
+	err = db.sql.QueryRowContext(ctx, `SELECT id FROM research_launch_definitions WHERE instance_id=? ORDER BY id DESC LIMIT 1`, instance.ID).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return WorkflowCapture{}, graphInvariant("saved graph has no retained capture")
+	}
 	if err != nil {
 		return WorkflowCapture{}, err
-	}
-	if count != 1 {
-		return WorkflowCapture{}, graphInvariant(fmt.Sprintf("saved graph requires a unique retained capture; found %d", count))
 	}
 	return db.requiredWorkflowCapture(ctx, id)
 }

@@ -28,6 +28,10 @@ type PlanStoryRequest struct {
 	Draft            planbrief.PlanDraft `json:"draft"`
 	ChangedSections  []string            `json:"changed_sections,omitempty"`
 	Replacements     []string            `json:"replacements,omitempty"`
+	// Approved marks a factory-made create of a story the owner already approved
+	// as part of one whole plan; it carries every stage at once. No agent result
+	// ever sets it.
+	Approved bool `json:"approved,omitempty"`
 }
 
 // PlanStorySpec declares the activity outcomes without executing effects.
@@ -124,7 +128,7 @@ func (r PlanStoryRequest) Faults() []PlanStoryFault {
 		if r.ExpectedRevision != "" {
 			fault("expected_revision", "create must not carry expected_revision: remove expected_revision; a new story has no revision to expect")
 		}
-		if stageKnown && r.Stage != "story" {
+		if stageKnown && r.Stage != "story" && (!r.Approved || r.Stage != "acceptance") {
 			fault("stage", "create is valid only at the story stage, but the stage is %q: use operation update to change an existing story at this stage", r.Stage)
 		}
 	}

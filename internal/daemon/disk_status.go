@@ -8,7 +8,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cloudvane/litefactory/internal/bugchecks"
 	"github.com/cloudvane/litefactory/internal/diskstatus"
 )
 
@@ -23,12 +22,8 @@ func (d *Daemon) observeDisk(ctx context.Context, at time.Time) bool {
 	if d.diskPath == "" {
 		return false
 	}
-	read := d.freeDiskBytes
-	if read == nil {
-		read = bugchecks.FreeDiskBytes
-	}
-	o := &diskstatus.Observation{Version: 1, ObservedAt: at, GuardedPath: d.diskPath, GuardEnabled: d.minFreeDiskBytes > 0, StopBytes: d.minFreeDiskBytes, ProbeState: "available", AutomaticCleanup: "unavailable"}
-	free, err := read(d.diskPath)
+	o := &diskstatus.Observation{Version: 1, ObservedAt: at, GuardedPath: d.diskPath, GuardEnabled: d.minFreeDiskBytes > 0, StopBytes: d.minFreeDiskBytes, ProbeState: "available", AutomaticCleanup: d.automaticCleanup()}
+	free, err := d.readFreeDisk(ctx)
 	if err != nil {
 		o.ProbeState = "unknown"
 		o.ProbeError = err.Error()
@@ -44,7 +39,7 @@ func (d *Daemon) observeDisk(ctx context.Context, at time.Time) bool {
 	if o.FreeBytes != nil {
 		loggedFree = *o.FreeBytes
 	}
-	d.log.DebugContext(ctx, "disk observation", slog.String("path", o.GuardedPath), slog.Any("free_bytes", loggedFree), slog.Uint64("stop_bytes", o.StopBytes), slog.Bool("guard_enabled", o.GuardEnabled), slog.Bool("actual_hold", o.Held), slog.String("automatic_cleanup", "unavailable"))
+	d.log.DebugContext(ctx, "disk observation", slog.String("path", o.GuardedPath), slog.Any("free_bytes", loggedFree), slog.Uint64("stop_bytes", o.StopBytes), slog.Bool("guard_enabled", o.GuardEnabled), slog.Bool("actual_hold", o.Held), slog.String("automatic_cleanup", o.AutomaticCleanup))
 	return o.Held
 }
 
@@ -60,7 +55,7 @@ func (d *Daemon) diskStatus() *diskstatus.Observation {
 		if d.diskPath == "" && d.cacheSampler == nil {
 			return nil
 		}
-		o = &diskstatus.Observation{Version: 1, GuardedPath: d.diskPath, GuardEnabled: d.minFreeDiskBytes > 0, StopBytes: d.minFreeDiskBytes, ProbeState: "unavailable", AutomaticCleanup: "unavailable"}
+		o = &diskstatus.Observation{Version: 1, GuardedPath: d.diskPath, GuardEnabled: d.minFreeDiskBytes > 0, StopBytes: d.minFreeDiskBytes, ProbeState: "unavailable", AutomaticCleanup: d.automaticCleanup()}
 	}
 	if d.cacheSampler != nil {
 		snapshots := d.cacheSampler.Snapshot()
@@ -128,4 +123,12 @@ func (d *Daemon) clearDiskHold() {
 		value.Held = false
 		d.diskObservation.value = &value
 	}
+}
+
+// automaticCleanup names what the low-disk guard frees before it holds runs.
+func (d *Daemon) automaticCleanup() string {
+	if d.minFreeDiskBytes > 0 && len(d.goCacheDirs) > 0 {
+		return "go_build_cache"
+	}
+	return "unavailable"
 }

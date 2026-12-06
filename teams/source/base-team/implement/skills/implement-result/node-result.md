@@ -65,8 +65,8 @@ are spent.
 
 # blocked
 
-Every option would contradict an approved decision or a frozen acceptance
-criterion, or the work needs access or credentials you cannot get. A gap you can
+Every option would contradict an approved decision or an acceptance criterion
+of the story, or the work needs access or credentials you cannot get. A gap you can
 decide within the story's intent is a deviation on a completed result, not a
 blocker. Say what blocks you. The story is parked at once and the owner is asked.
 

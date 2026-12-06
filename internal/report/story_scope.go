@@ -50,7 +50,7 @@ func (r *Reporter) RenderStoryScope(ctx context.Context, n StoryScopeNotice) (re
 		}
 		parent = n.ParentURL
 	}
-	body := fmt.Sprintf("Story %s is locked for implementation under parent %s, generation %d, approved revision `%s`. Later comments cannot change this approved scope. To reopen planning for unfinished stories, comment `replan` on the parent after the active run finishes. Completed stories remain completed; new scope needs a successor story.", n.Key, parent, n.Generation, n.Digest)
+	body := fmt.Sprintf("Story %s is locked for implementation under parent %s at its approved revision. Later comments cannot change this approved scope. To reopen planning for unfinished stories, comment `replan` on the parent after the active run finishes. Completed stories remain completed; new scope needs a successor story.", n.Key, parent)
 	if n.Planning {
 		body = fmt.Sprintf("Planning is available again for unfinished story %s under parent %s, generation %d. Owner comments here refine that parent plan. Completed stories remain completed.", n.Key, parent, n.Generation)
 	}

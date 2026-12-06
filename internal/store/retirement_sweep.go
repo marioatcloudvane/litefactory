@@ -20,7 +20,9 @@ type RetirementSweep struct {
 	Complete  bool
 	Owners    int
 	Deferred  int
-	Counts    map[string]int
+	// Retired counts owners this pass recorded as retired (never revisited).
+	Retired int
+	Counts  map[string]int
 }
 
 // GetRetirementSweep returns zero state before the first automatic pass.
