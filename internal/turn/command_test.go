@@ -73,26 +73,32 @@ func TestParseCommand(t *testing.T) {
 			want: Command{Kind: KindSpike, Name: "/plan", Text: "the work"},
 		},
 
-		// AC-2.20: the argument is missing.
+		// A bare work command runs with its mode's default instruction.
 		{
 			name: "the body is exactly the command",
 			body: "/spike",
-			want: Command{Kind: KindSpikeEmpty, Name: "/spike"},
+			want: Command{Kind: KindSpike, Name: "/spike", Text: bareInstructions["/spike"]},
 		},
 		{
 			name: "trailing whitespace is not an argument",
 			body: "/spike   ",
-			want: Command{Kind: KindSpikeEmpty, Name: "/spike"},
+			want: Command{Kind: KindSpike, Name: "/spike", Text: bareInstructions["/spike"]},
 		},
 		{
 			name: "trailing blank lines are not an argument",
 			body: "  /spike \n\n\t\n",
-			want: Command{Kind: KindSpikeEmpty, Name: "/spike"},
+			want: Command{Kind: KindSpike, Name: "/spike", Text: bareInstructions["/spike"]},
 		},
+		{name: "bare research", body: "/research", want: Command{Kind: KindSpike, Name: "/research", Text: bareInstructions["/research"]}},
+		{name: "bare plan", body: "/plan", want: Command{Kind: KindSpike, Name: "/plan", Text: bareInstructions["/plan"]}},
+		{name: "bare implement", body: "/implement", want: Command{Kind: KindSpike, Name: "/implement", Text: bareInstructions["/implement"]}},
+		{name: "backticked bare implement", body: "`/implement`", want: Command{Kind: KindSpike, Name: "/implement", Text: bareInstructions["/implement"]}},
+		{name: "bare judge", body: "/judge", want: Command{Kind: KindJudge, Name: "/judge"}},
+		// Validate commands keep their grammar until the Validate rework.
+		{name: "bare validate still asks for text", body: "/validate", want: Command{Kind: KindSpikeEmpty, Name: "/validate"}},
 
 		// The active work commands retain their established mode behavior.
 		{name: "research", body: "/research the failure mode", want: Command{Kind: KindSpike, Name: "/research", Text: "the failure mode"}},
-		{name: "plan", body: "/plan", want: Command{Kind: KindSpikeEmpty, Name: "/plan"}},
 		{name: "implement", body: "/implement T-001.2", want: Command{Kind: KindSpike, Name: "/implement", Text: "T-001.2"}},
 		{name: "schedule is kept for factory grammar", body: "/schedule -by 02:00:00 /implement T-001.2", want: Command{Kind: KindSchedule, Name: "/schedule", Text: "-by 02:00:00 /implement T-001.2"}},
 
@@ -100,9 +106,9 @@ func TestParseCommand(t *testing.T) {
 		{name: "promote a story set", body: "  /approve-plan set abc123 \n", want: Command{Kind: KindPlanControl, Name: "/approve-plan", Text: "/approve-plan set abc123"}},
 		{name: "approve the assembled plan", body: "/approve-plan-set ref", want: Command{Kind: KindPlanControl, Name: "/approve-plan-set", Text: "/approve-plan-set ref"}},
 		{name: "request a new story", body: "/plan-new-story", want: Command{Kind: KindPlanControl, Name: "/plan-new-story", Text: "/plan-new-story"}},
+		{name: "approve the whole plan", body: "/approve", want: Command{Kind: KindPlanControl, Name: "/approve", Text: "/approve"}},
 
 		// Retired commands have no special status: all are unknown commands.
-		{name: "retired approve", body: "/approve", want: Command{Kind: KindUnknown, Name: "/approve"}},
 		{name: "retired include", body: "/include docs/spec.md", want: Command{Kind: KindUnknown, Name: "/include"}},
 		{name: "retired retry", body: "/retry", want: Command{Kind: KindUnknown, Name: "/retry"}},
 		{name: "retired reset", body: "/reset", want: Command{Kind: KindUnknown, Name: "/reset"}},

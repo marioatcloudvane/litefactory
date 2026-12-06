@@ -471,9 +471,14 @@ type Daemon struct {
 	diskPath                 string
 	freeDiskBytes            func(path string) (uint64, error)
 	diskObservation          diskObservation
-	cacheSampler             *cacheSampler
-	validateAutoStart        bool
-	validateHead             func(ctx context.Context, session store.Session) (string, error)
+	diskIncident             diskIncident
+	// goCacheDirs are the factory Go build caches the low-disk guard cleans
+	// before it holds runs; cleanGoCache nil runs `go clean -cache`.
+	goCacheDirs       []string
+	cleanGoCache      func(ctx context.Context, dir string) error
+	cacheSampler      *cacheSampler
+	validateAutoStart bool
+	validateHead      func(ctx context.Context, session store.Session) (string, error)
 	// toolProfiles is the operator's run policy as it stood at startup.
 	// Read-only after New; see [Options.ToolProfiles].
 	toolProfiles config.ToolProfiles
@@ -669,6 +674,10 @@ func New(opts Options) (*Daemon, error) {
 	}
 	if opts.GoBuildCaches.Main != "" {
 		d.cacheSampler = newCacheSampler(opts.GoBuildCaches.Main, opts.GoBuildCaches.Reviewer)
+		d.goCacheDirs = []string{opts.GoBuildCaches.Main}
+		if opts.GoBuildCaches.Reviewer != "" {
+			d.goCacheDirs = append(d.goCacheDirs, opts.GoBuildCaches.Reviewer)
+		}
 	}
 	return d, nil
 }

@@ -247,7 +247,7 @@ func TestReportReplyAdvancesWithoutARunRow(t *testing.T) {
 	}{
 		{name: "retired command", body: "/status", want: "I do not recognise `/status`"},
 		{name: "unknown command", body: "/frobnicate", want: "do not recognise"},
-		{name: "empty spike", body: "/spike", want: "needs something to work on"},
+		{name: "bare validate", body: "/validate", want: "needs something to work on"},
 	}
 
 	for _, tc := range tests {
@@ -589,7 +589,7 @@ func TestReportValidatesItsArguments(t *testing.T) {
 	t.Run("replies", func(t *testing.T) {
 		t.Parallel()
 
-		good := ReplyRequest{Ref: ref, SessionID: f.session.ID, CommentID: 9300, Command: ParseCommand("/plan")}
+		good := ReplyRequest{Ref: ref, SessionID: f.session.ID, CommentID: 9300, Command: ParseCommand("/frobnicate")}
 		tests := []struct {
 			name   string
 			mutate func(*ReplyRequest)

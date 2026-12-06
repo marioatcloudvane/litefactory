@@ -78,6 +78,13 @@ type PlanStorySetEntry struct {
 	SizeReason string   `json:"size_reason,omitempty"`
 }
 
+// PlanStoryPlan is one whole plan: every story complete with its user story,
+// technical approach, acceptance criteria and tasks, keyed story-001, story-002,
+// … in order. The owner approves it once; the factory then creates the stories.
+type PlanStoryPlan struct {
+	Stories []planbrief.PlanDraft `json:"stories"`
+}
+
 // PlanGraphBinding holds factory values resolved afresh at preflight and submit.
 type PlanGraphBinding struct {
 	// Discussion permits a completed answer without a draft effect.
@@ -122,7 +129,7 @@ func (b *PlanGraphBinding) Clone() *PlanGraphBinding {
 // Each is edited whole; the set's entries have no target of their own because a
 // grant that names an absent nested collection cannot be read back as a baseline.
 func PlanGraphEditTargets() []Target {
-	return []Target{{Field: "payload.plan.storyrequest"}, {Field: "payload.plan.storyset"}}
+	return []Target{{Field: "payload.plan.storyrequest"}, {Field: "payload.plan.storyset"}, {Field: "payload.plan.storyplan"}}
 }
 
 // maximumTargets is every field an edit could ever name for a mode.
@@ -167,6 +174,9 @@ func validatePlanMode(p *Plan, outcome string, questions []Question, ctx Context
 		if p.StorySet != nil {
 			add(d, base+".storyset", "scope", "legacy Plan payload (summary, context, stories)", "graph Plan story set", "Remove storyset: only a graph Plan node returns a story set. Legacy Plan uses summary, context and stories.")
 		}
+		if p.StoryPlan != nil {
+			add(d, base+".storyplan", "scope", "legacy Plan payload (summary, context, stories)", "graph Plan story plan", "Remove storyplan: only a graph Plan node returns a story plan. Legacy Plan uses summary, context and stories.")
+		}
 		validatePlan(p, outcome, ctx, d)
 		return
 	}
@@ -198,14 +208,28 @@ func validatePlanGraph(p *Plan, outcome string, questions int, ctx Context, d *D
 		if p.StorySet != nil {
 			add(d, base+".storyset", "branch", "no story branch on an unfinished result", "storyset present", "Remove storyset: an ask carries its questions in result.questions and no story set.")
 		}
+		if p.StoryPlan != nil {
+			add(d, base+".storyplan", "branch", "no story branch on an unfinished result", "storyplan present", "Remove storyplan: an ask carries its questions in result.questions and no plan.")
+		}
 		if questions == 0 {
 			add(d, "$.result.questions", "questions", "at least one shared question on an unfinished graph Plan result", "no questions", "Add the owner question in result.questions, or finish with a completed result carrying one storyrequest or storyset.")
 		}
 		return
+	case ctx.PlanGraph.Stage == planWholeStage:
+		if p.StoryRequest != nil || p.StorySet != nil {
+			add(d, base, "branch", "storyplan only at the plan stage", "storyrequest or storyset", "Return the whole plan in storyplan: remove storyrequest and storyset.")
+		} else if p.StoryPlan == nil && !ctx.PlanGraph.Discussion {
+			add(d, base+".storyplan", "branch", "the whole plan in storyplan", "absent", "Add storyplan with every story of the plan, or ask a question instead of finishing.")
+		}
+	case p.StoryPlan != nil:
+		add(d, base+".storyplan", "branch", "storyrequest or storyset at this stage", "storyplan", "Remove storyplan: only the plan stage returns a whole plan.")
 	case p.StoryRequest == nil && p.StorySet == nil && !ctx.PlanGraph.Discussion:
 		add(d, base, "branch", "exactly one of storyrequest or storyset", "neither", "Add storyrequest to create, update or retire one story, or storyset to propose several; or ask a question instead of finishing.")
 	case p.StoryRequest != nil && p.StorySet != nil:
 		add(d, base, "branch", "exactly one of storyrequest or storyset", "both", "Return one branch: remove storyrequest or remove storyset.")
+	}
+	if p.StoryPlan != nil && ctx.PlanGraph.Stage == planWholeStage {
+		validatePlanStoryPlan(p.StoryPlan, ctx, d)
 	}
 	if p.StoryRequest != nil {
 		validatePlanStoryRequest(p.StoryRequest, ctx, d)
@@ -300,6 +324,26 @@ func validatePlanStoryRequest(r *PlanStoryRequest, ctx Context, d *Diagnostics) 
 			if _, _, renderErr := render(1, 1, r.Draft, b.Stage, ctx.PlanScope); renderErr != nil {
 				add(d, base+".draft", "draft_size", "a draft that renders to a story issue", "story cannot render", renderErr.Error()+".")
 			}
+		}
+	}
+}
+
+// planWholeStage is the factory stage that proposes one whole plan.
+const planWholeStage = graphexec.PlanWholeCondition
+
+// validatePlanStoryPlan applies the whole-plan rules and checks that every story
+// renders to an issue, so the factory can create it after the owner approves.
+func validatePlanStoryPlan(plan *PlanStoryPlan, ctx Context, d *Diagnostics) {
+	base := "$.result.payload.plan.storyplan.stories"
+	if err := planbrief.ValidatePlanWhole(plan.Stories, ctx.PlanScope); err != nil {
+		for _, fault := range splitErrors(err) {
+			add(d, base, "plan", "a valid whole plan", "invalid plan", fault.Error()+".")
+		}
+		return
+	}
+	for i, story := range plan.Stories {
+		if _, _, err := report.RenderPlanDraft(1, int64(i+1), story, "acceptance", ctx.PlanScope); err != nil {
+			add(d, fmt.Sprintf("%s[%d]", base, i), "draft_size", "a story that renders to an issue", "story cannot render", err.Error()+".")
 		}
 	}
 }

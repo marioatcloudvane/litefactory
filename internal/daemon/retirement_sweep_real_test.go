@@ -350,3 +350,75 @@ func TestRetirementSweepRealRateLimitPreservesCursor(t *testing.T) {
 		t.Fatal("held sweep made HTTP request")
 	}
 }
+
+// sweepPass runs batches from at until the pass completes and returns its state.
+func (x *sweepRealFixture) sweepPass(t *testing.T, d *Daemon, at time.Time) store.RetirementSweep {
+	t.Helper()
+	for i := range 20 {
+		sweepRun(t, d, at.Add(time.Duration(i)*time.Minute))
+		if s := x.state(t); s.Complete && !s.StartedAt.Before(at) {
+			return s
+		}
+	}
+	t.Fatal("retirement pass did not complete")
+	return store.RetirementSweep{}
+}
+
+// Incremental sweeps: an owner whose resources are all confirmed absent is
+// recorded as retired and never revisited; a new owner is swept; an uncertain
+// removal revives its retired owner until it is reconciled.
+func TestRetirementSweepRealIncremental(t *testing.T) {
+	x := newSweepRealFixture(t)
+	first := x.owner(t, 213)
+	d := x.daemon()
+	removal := x.sweepPass(t, d, x.now)
+	if removal.Owners != 1 || removal.Counts["removed"] != 3 || removal.Retired != 0 {
+		t.Fatalf("removal pass %+v", removal)
+	}
+	// Clearing the worktree changed the inventory, so one more pass confirms
+	// absence and retires the owner.
+	confirm := x.sweepPass(t, d, removal.NextDue)
+	if confirm.Owners != 1 || confirm.Retired != 1 || confirm.Counts["already_absent"] != 2 {
+		t.Fatalf("confirming pass %+v", confirm)
+	}
+	calls := x.calls.Load()
+	skipped := x.sweepPass(t, d, confirm.NextDue)
+	if skipped.Owners != 0 || x.calls.Load() != calls {
+		t.Fatalf("retired owner revisited %+v calls=%d->%d", skipped, calls, x.calls.Load())
+	}
+
+	second := x.owner(t, 214)
+	fresh := x.sweepPass(t, d, skipped.NextDue)
+	if fresh.Owners != 1 || fresh.Cursor != second.ID || fresh.Counts["removed"] != 3 {
+		t.Fatalf("new closed owner not swept alone %+v", fresh)
+	}
+
+	if _, err := x.db.RecordRetirementIntent(t.Context(), store.RetirementIntent{SessionID: first.ID, SweepID: "crashed", Kind: "remote_branch", Resource: "refs/heads/" + first.Branch, Action: "remove", ObservedAt: x.now}); err != nil {
+		t.Fatal(err)
+	}
+	retry := x.sweepPass(t, d, fresh.NextDue)
+	if retry.Owners != 2 || retry.Retired != 2 {
+		t.Fatalf("pending removal not retried %+v", retry)
+	}
+	if pending, err := x.db.PendingRetirementIntents(t.Context(), first.ID); err != nil || len(pending) != 0 {
+		t.Fatalf("pending removal not reconciled: %+v %v", pending, err)
+	}
+	if after := x.sweepPass(t, d, retry.NextDue); after.Owners != 0 {
+		t.Fatalf("retired owners revisited %+v", after)
+	}
+}
+
+// Owners kept by a safety rule are never recorded as retired.
+func TestRetirementSweepRealKeptOwnerNotRetired(t *testing.T) {
+	x := newSweepRealFixture(t)
+	x.owner(t, 213)
+	d := x.daemon()
+	x.status.Store(http.StatusNotFound)
+	first := x.sweepPass(t, d, x.now)
+	if first.Owners != 1 || first.Deferred != 1 || first.Retired != 0 {
+		t.Fatalf("failed owner pass %+v", first)
+	}
+	if again := x.sweepPass(t, d, first.NextDue); again.Owners != 1 {
+		t.Fatalf("deferred owner skipped %+v", again)
+	}
+}

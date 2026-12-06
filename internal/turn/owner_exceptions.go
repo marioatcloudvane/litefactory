@@ -166,7 +166,7 @@ func (p *StoryProgress) ApplyOwnerException(ctx context.Context, c OwnerExceptio
 		for _, o := range expansion {
 			counts[o.Kind]++
 		}
-		detail := fmt.Sprintf("Reason: %s\nImmutable owner exception %d; generation %d. Exact expansion digest: %s.\nExpanded scope: %d criteria, %d review obligations, %d readiness obligations.\nFull exact identities, original findings and evidence attribution are retained in exception record %d. Per-story projection comments show criterion/review exceptions. Replay cannot expand this scope; later children require a new exception.", retained.Reason, old.ID, old.Generation, agent.StoryDigest([]byte(old.ExpansionJSON)), counts["criterion"], counts["review"], counts["readiness"], old.ID)
+		detail := fmt.Sprintf("Reason: %s\nOwner exception %d covers %d criteria, %d review obligations and %d readiness obligations. The original findings stay recorded. Later stories need a new exception.", retained.Reason, old.ID, counts["criterion"], counts["review"], counts["readiness"])
 		original := c
 		original.ActorID = old.ActorID
 		if err := p.reportException(ctx, original, old.ID, detail, true); err != nil {

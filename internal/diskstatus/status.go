@@ -103,7 +103,11 @@ func Text(o *Observation, now time.Time) string {
 		}
 		b.WriteByte('\n')
 	}
-	b.WriteString("automatic_cleanup=unavailable\n")
+	cleanup := o.AutomaticCleanup
+	if cleanup == "" {
+		cleanup = "unavailable"
+	}
+	fmt.Fprintf(&b, "automatic_cleanup=%s\n", cleanup)
 	return b.String()
 }
 func stamp(at time.Time) string {

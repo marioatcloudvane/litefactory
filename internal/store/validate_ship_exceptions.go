@@ -57,7 +57,9 @@ func (db *DB) RetainValidateShipWaiver(ctx context.Context, w ValidateShipWaiver
 		if task != w.Task {
 			return fmt.Errorf("shipping exception task mismatch")
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO owner_exceptions(parent_task,generation,comment_id,actor_id,request_json,expansion_json,validate_instance_id) VALUES(?,0,?,?,?,?,?)`, w.Task, w.CommentID, w.ActorID, string(raw), string(raw), w.InstanceID)
+		// request_json stays empty: a shipping waiver's request is its expansion,
+		// and storing the multi-megabyte evidence twice bought nothing.
+		_, err = tx.ExecContext(ctx, `INSERT INTO owner_exceptions(parent_task,generation,comment_id,actor_id,request_json,expansion_json,validate_instance_id) VALUES(?,0,?,?,'',?,?)`, w.Task, w.CommentID, w.ActorID, string(raw), w.InstanceID)
 		return err
 	})
 }

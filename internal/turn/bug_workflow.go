@@ -130,6 +130,16 @@ func launchBugGraph(ctx context.Context, opts Options, req Request, result Resul
 // resumeBugDispatch enters the workflow at an instance's current node with the
 // definition it was admitted under.
 func resumeBugDispatch(ctx context.Context, opts Options, req Request, result Result) (Result, error) {
+	specs, err := BugSpecs()
+	if err != nil {
+		return result, err
+	}
+	// The capture comes first: entering the next node may move the instance
+	// onto the installed graph.
+	definition, err := capturedWorkflow(ctx, opts, req, agent.WorkflowBug, specs)
+	if err != nil {
+		return result, err
+	}
 	instance, err := opts.DB.LatestWorkflowInstance(ctx, req.SessionID, string(agent.ModeBug))
 	if err != nil {
 		return result, fmt.Errorf("resume bug dispatch: %w", err)
@@ -138,14 +148,6 @@ func resumeBugDispatch(ctx context.Context, opts Options, req Request, result Re
 		return result, errors.New("bug graph dispatch targets an instance that is no longer running")
 	}
 	pin, err := opts.DB.GetGraphDefinition(ctx, instance.DefinitionID)
-	if err != nil {
-		return result, err
-	}
-	specs, err := BugSpecs()
-	if err != nil {
-		return result, err
-	}
-	definition, err := capturedWorkflow(ctx, opts, req, agent.WorkflowBug, specs)
 	if err != nil {
 		return result, err
 	}

@@ -21,6 +21,8 @@ const (
 	PlanSetCondition = "set"
 	// PlanCreateCondition is true while a promoted story has no draft yet.
 	PlanCreateCondition = "create"
+	// PlanWholeCondition selects the one-plan stage: all stories, one approval.
+	PlanWholeCondition = "plan"
 )
 
 // planReviewReady is a response the runtime reports for an owner gate. It can
@@ -30,5 +32,5 @@ const planReviewReady = "review_ready"
 // PlanControlPolicy includes factory-only scheduling/promotion responses. The
 // dedicated Plan node decoder admits neither stage selectors nor approved.
 func PlanControlPolicy() ControlPolicy {
-	return ControlPolicy{Mode: agent.ModePlan, Responses: []string{PlanSetCondition, "story", "technical", "acceptance", PlanCreateCondition, "ask", "answer", planReviewReady, "approved"}, Defaults: []string{PlanSetCondition, "story", "technical", "acceptance"}, Ask: "ask", Approved: "approved"}
+	return ControlPolicy{Mode: agent.ModePlan, Responses: []string{PlanWholeCondition, PlanSetCondition, "story", "technical", "acceptance", PlanCreateCondition, "ask", "answer", planReviewReady, "approved"}, Defaults: []string{PlanWholeCondition, PlanSetCondition, "story", "technical", "acceptance"}, Ask: "ask", Approved: "approved"}
 }

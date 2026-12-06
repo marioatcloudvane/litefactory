@@ -223,12 +223,8 @@ func prepareMCPWith(ctx context.Context, prep *preparation, req agent.Request, s
 			return agentresult.Context{}, err
 		}
 		if prep.validateScope != nil && len(contextValue.Stories) > 0 {
-			reason, err := prep.validateScope(check)
-			if err != nil {
+			if err := prep.validateScope(check); err != nil {
 				return agentresult.Context{}, err
-			}
-			if reason != "" {
-				return agentresult.Context{}, store.ErrResultAuthority
 			}
 		}
 		if service != nil && session != nil && req.Mode == "implement" {
