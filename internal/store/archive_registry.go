@@ -231,6 +231,9 @@ var archiveRetained = map[string]ArchiveClass{
 	"drift_analyses": ArchiveClassGlobal, "drift_analyst_runs": ArchiveClassGlobal,
 	"drift_evidence": ArchiveClassGlobal, "drift_receipts": ArchiveClassGlobal, "drift_proposal_links": ArchiveClassGlobal,
 	"judge_requests": ArchiveClassSkeleton, "judge_attempts": ArchiveClassSkeleton, "judge_source_commits": ArchiveClassGlobal,
+	// Content-addressed payload parts are shared across families and never
+	// deleted, so archived rows that name a digest stay resolvable.
+	"payload_blobs": ArchiveClassGlobal,
 	// The family skeleton and the per-task structure that identifies it.
 	"sessions": ArchiveClassSkeleton, "segments": ArchiveClassSkeleton, "runs": ArchiveClassSkeleton,
 	"standards_run_bindings": ArchiveClassSkeleton, "standards_run_selections": ArchiveClassSkeleton,

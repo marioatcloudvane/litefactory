@@ -43,7 +43,7 @@ func TestPlanRetry_OfferedRetryReleasesFalseLinearOwnerEditHold(t *testing.T) {
 	mustProgress(t, err)
 	mustProgress(t, f.db.BindPlanStoryShell(ctx, parent, draft.Key, 2000, 200, shell))
 	mustProgress(t, f.db.PutPlanStoryCandidate(ctx, store.PlanStoryCandidate{Parent: parent, RequestID: request.RequestID, Key: draft.Key, Candidate: request.Candidate, RequestJSON: string(raw)}))
-	for _, e := range []struct{ outcome, detail string }{{"uncertain", "content readback differs"}, {"conflict", ownerEditConflict}} {
+	for _, e := range []struct{ outcome, detail string }{{"uncertain", "ticket: update content: conflict: content readback (recorded before #1584)"}, {"conflict", ownerEditConflict}} {
 		mustProgress(t, f.db.AppendPlanStoryEffect(ctx, store.PlanStoryEffect{Parent: parent, RequestID: request.RequestID, Phase: "update", Outcome: e.outcome, IssueID: 2000, IssueNumber: 200, Detail: e.detail}))
 	}
 	state := planbrief.PlanState{SharedRevision: "initial", Stories: []planbrief.PlanStoryState{{Key: draft.Key, Stage: "story", Candidate: request.Candidate, Draft: draft, Approvals: map[string]string{}, Effect: "conflict", EffectRequest: request.RequestID}}}

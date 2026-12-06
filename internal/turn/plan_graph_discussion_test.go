@@ -125,7 +125,11 @@ func TestPlanDiscussion_ParentNeverSelectsOwedStory(t *testing.T) {
 		mustProgress(t, err)
 		r := &planGraphRuntime{opts: f.opts, req: nextTrigger(base, 9900, "What next?"), parentRef: f.ref(), discussion: true}
 		mustProgress(t, r.selectStory(t.Context()))
-		if r.stage != "set" || r.selected != "" || r.creating {
+		want := "set"
+		if len(state.Stories) == 0 {
+			want = planWholeStage
+		}
+		if r.stage != want || r.selected != "" || r.creating {
 			t.Fatalf("discussion selected unrelated work: %+v", r)
 		}
 	}

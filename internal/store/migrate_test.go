@@ -430,7 +430,11 @@ func TestValidateMigrationFS(t *testing.T) {
 	}{
 		{name: "mixed", files: fstest.MapFS{"0001_old.sql": {Data: []byte("SELECT 1;")}, "20261007130500123_new.sql": {Data: []byte("SELECT 2;")}}},
 		{name: "duplicate", files: fstest.MapFS{"20261007130500123_one.sql": {}, "20261007130500123_two.sql": {}}, want: "20261007130500123_one.sql and 20261007130500123_two.sql share version 20261007130500123", duplicate: true},
-		{name: "numeric identity", files: fstest.MapFS{"0001_one.sql": {}, "1_two.sql": {}}, want: "share version 1", duplicate: true},
+		{name: "short prefix", files: fstest.MapFS{"1_two.sql": {}}, want: "17-digit"},
+		{name: "seconds only", files: fstest.MapFS{"20261007130500_two.sql": {}}, want: "17-digit"},
+		{name: "invalid date", files: fstest.MapFS{"20261332130500123_two.sql": {}}, want: "valid YYYYMMDDHHMMSSmmm"},
+		{name: "frozen sequence", files: fstest.MapFS{"0106_next.sql": {}}, want: "frozen NNNN sequence"},
+		{name: "signed", files: fstest.MapFS{"+001_next.sql": {}}, want: "positive numeric"},
 		{name: "parse", files: fstest.MapFS{"bad.sql": {}}, want: "does not match"},
 		{name: "empty", files: fstest.MapFS{}, want: "no migrations"},
 	} {
@@ -508,5 +512,67 @@ func TestTimestampMigrationsApplyIndependentAndLateVersions(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestEmbeddedMigrationsAreWellFormed fails on any duplicate or misnamed
+// migration in the shipped set, before a daemon start would.
+func TestEmbeddedMigrationsAreWellFormed(t *testing.T) {
+	t.Parallel()
+	if err := ValidateMigrationFS(migrationFS, migrationDir); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestNewTimestampMigrationsApplyOnLegacyDatabase stands a database at every
+// legacy NNNN migration, then adds two timestamped ones in either landing
+// order: both apply, each exactly once.
+func TestNewTimestampMigrationsApplyOnLegacyDatabase(t *testing.T) {
+	t.Parallel()
+	shipped, err := loadMigrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var legacy []migration
+	for _, m := range shipped {
+		if m.version <= lastLegacyVersion {
+			legacy = append(legacy, m)
+		}
+	}
+	if len(legacy) != lastLegacyVersion {
+		t.Fatalf("legacy migrations = %d, want %d", len(legacy), lastLegacyVersion)
+	}
+	extra, err := loadMigrationsFS(fstest.MapFS{
+		"99990101000000001_branch_a.sql": {Data: []byte("CREATE TABLE branch_a (id INTEGER);")},
+		"99990101000000002_branch_b.sql": {Data: []byte("CREATE TABLE branch_b (id INTEGER);")},
+	}, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, landed := range [][]migration{nil, extra[1:]} {
+		db, err := Open(t.Context(), filepath.Join(t.TempDir(), "db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = db.Close() })
+		if err := db.migrateAll(t.Context(), legacy); err != nil {
+			t.Fatal(err)
+		}
+		// landed is what main had before the earlier-timestamped branch merged.
+		if err := db.migrateAll(t.Context(), append(append([]migration(nil), shipped...), landed...)); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.migrateAll(t.Context(), append(append([]migration(nil), shipped...), extra...)); err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range extra {
+			var count int
+			if err := db.sql.QueryRowContext(t.Context(), "SELECT COUNT(*) FROM schema_migrations WHERE version = ?", m.version).Scan(&count); err != nil || count != 1 {
+				t.Fatalf("landed %d: version %d count %d: %v", len(landed), m.version, count, err)
+			}
+			if len(tableColumns(t, db, m.name)) != 1 {
+				t.Fatalf("landed %d: missing table %s", len(landed), m.name)
+			}
+		}
 	}
 }

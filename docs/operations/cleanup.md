@@ -43,6 +43,23 @@ awk -F'\t' '$2 == "worktree" { print $4, $5, $1, $3 }' retire-preview.tsv | sort
 
 Never `rm -rf` a worktree directory: use `task clean` or `git worktree remove`, so the clone's registration goes with it.
 
+## Payload retention and slimming
+
+Repeated payloads are stored once: captured team files of a workflow launch and Plan story drafts in Plan history live in `payload_blobs`, keyed by sha256, and rows keep only the digest. Blobs are never deleted, so archived rows stay resolvable.
+
+The daily archive pass also thins heavy payloads of tasks whose issue closure was confirmed by retirement and whose last run finished more than `settings.payload_retain_days` days ago (default 30): a judge request whose report is saved keeps its evidence index, commit and digests but drops the file, comment and source bodies; a Validate shipping waiver keeps its decision but replaces its evidence copy by its digest. Every row stays. Usage and cost (meter) records are never touched.
+
+### One-off slimming (daemon stopped)
+
+Databases written before this change hold full copies. To convert them once and reclaim the space, stop the daemon and run:
+
+```sh
+cp ~/.litefactory/litefactory.db ~/.litefactory/litefactory.db.pre-slim   # needs ~1.3 GB free
+litefactory db slim
+```
+
+`db slim` refuses to run while the daemon holds its lock. It moves existing Plan history drafts and launch captures into blobs (each verified to read back identically), drops the duplicate request copy of shipping waivers, applies the retention above, then runs `VACUUM` (which needs free disk about the size of the database while it runs). It prints the database size before and after. Start the daemon again afterwards. Delete the backup once the daemon runs normally.
+
 ## Explicit worktree removal
 
 After preserving needed edits and ensuring no run is using the worktree:

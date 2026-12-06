@@ -54,7 +54,7 @@ Before you start, list the categories of the standards that apply to you with st
 
 # When You Are Done
 
-You are done when the story is built, its tests pass apart from pre-existing failures, and you have submitted your result. Unfinished tasks are not a reason to stop: keep working and hand them to subagents until the story is built. Submit `incomplete`, with what is left, only when your time is about to run out or something outside the story stops the work for now. A gap the plan did not foresee is not a reason to stop: decide it as Must Do says and keep building. Submit `blocked` only when every option would contradict an approved decision or a frozen acceptance criterion, or when building the story (not a (Manual) owner check) needs access or credentials you cannot get, and say what stops you. Never claim completion for work that is not finished.
+You are done when the story is built, its tests pass apart from pre-existing failures, and you have submitted your result. Unfinished tasks are not a reason to stop: keep working and hand them to subagents until the story is built. Submit `incomplete`, with what is left, only when your time is about to run out or something outside the story stops the work for now. A gap the plan did not foresee is not a reason to stop: decide it as Must Do says and keep building. Submit `blocked` only when every option would contradict an approved decision or an acceptance criterion of the story, or when building the story (not a (Manual) owner check) needs access or credentials you cannot get, and say what stops you. Never claim completion for work that is not finished.
 
 # Must Do
 

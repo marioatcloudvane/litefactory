@@ -13,6 +13,7 @@ import (
 	"github.com/cloudvane/litefactory/internal/github"
 	"github.com/cloudvane/litefactory/internal/graphexec"
 	"github.com/cloudvane/litefactory/internal/naming"
+	"github.com/cloudvane/litefactory/internal/report"
 	"github.com/cloudvane/litefactory/internal/store"
 )
 
@@ -329,7 +330,7 @@ func (h DeliveryActivity) Execute(ctx context.Context, opts Options, req Activit
 		if e = json.Unmarshal(intent.Candidate, &shown); e != nil {
 			return finish("blocked", e.Error())
 		}
-		if !strings.HasSuffix(shown.Comment, deliveryReviewNotice(prepared, review.Attrs["lf_approve_reply"])) {
+		if reply := review.Attrs["lf_approve_reply"]; !strings.HasSuffix(shown.Comment, deliveryReviewNotice(prepared, reply)) && !strings.HasSuffix(shown.Comment, legacyDeliveryReviewNotice(prepared, reply)) {
 			return finish("blocked", "The owner review did not display this commit")
 		}
 		binding = prepared.Binding
@@ -489,7 +490,15 @@ func deliveryRevalidationContext(ctx context.Context, db *store.DB, p *graphexec
 	return "", nil
 }
 
+// deliveryReviewNotice names the candidate for the owner. The short commit is
+// enough to recognise it; the full identities stay in the delivery binding.
 func deliveryReviewNotice(p graphDeliveryProgress, reply string) string {
+	return fmt.Sprintf("\n\nFactory candidate: commit `%s`, PR #%d into `%s`. Reply `%s` to merge and close.", report.ShortCommit(p.Commit), p.PR.Number, p.Binding.Target, reply)
+}
+
+// legacyDeliveryReviewNotice is the notice reviews published before the short
+// form carry; a review awaiting `ship` across a deploy still approves it.
+func legacyDeliveryReviewNotice(p graphDeliveryProgress, reply string) string {
 	return fmt.Sprintf("\n\nFactory candidate: commit `%s`, base `%s`, PR #%d into `%s`. Reply `%s` to merge and close.", p.Commit, p.Binding.BaseCommit, p.PR.Number, p.Binding.Target, reply)
 }
 

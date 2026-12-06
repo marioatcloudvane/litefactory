@@ -103,10 +103,10 @@ func taskRefusalDetail(s *syncResult) string {
 	if s.Phase == "base" {
 		phase = "Base synchronization"
 	}
-	detail := fmt.Sprintf("%s against %s (local %s, remote %s; %d behind, %d ahead): %s %s. The agent was not started; inspect the retained worktree before retrying.", phase, s.Base, s.BranchSHA, s.BaseSHA, s.Behind, s.Ahead, s.Outcome, s.Reason)
+	detail := fmt.Sprintf("%s against %s (local %s, remote %s; %d behind, %d ahead): %s %s. The agent was not started; inspect the retained worktree before retrying.", phase, s.Base, report.ShortCommit(s.BranchSHA), report.ShortCommit(s.BaseSHA), s.Behind, s.Ahead, s.Outcome, s.Reason)
 	if s.Task != nil && s.Task.Outcome != syncOutcome("absent") {
 		t := s.Task
-		detail += fmt.Sprintf(" Task observation against %s: %s; local %s, remote %s, resulting commit %s; %d behind, %d ahead.", t.Base, t.Outcome, t.BranchSHA, t.BaseSHA, t.SyncCommitSHA, t.Behind, t.Ahead)
+		detail += fmt.Sprintf(" Task observation against %s: %s; local %s, remote %s, resulting commit %s; %d behind, %d ahead.", t.Base, t.Outcome, report.ShortCommit(t.BranchSHA), report.ShortCommit(t.BaseSHA), report.ShortCommit(t.SyncCommitSHA), t.Behind, t.Ahead)
 	}
 	return detail
 }

@@ -34,7 +34,7 @@ func TestShippedPlanGraphWalkPicksUpTheSetRoleFromTheDefinition(t *testing.T) {
 		t.Fatal(err)
 	}
 	roles := dotAgentRoles(string(dot))
-	want := []string{"plan-acceptance", "plan-set", "plan-story", "plan-technical"}
+	want := []string{"plan", "plan-acceptance", "plan-set", "plan-story", "plan-technical"}
 	if !slices.Equal(roles, want) {
 		t.Fatalf("roles named by the plan graph: %v, want %v", roles, want)
 	}

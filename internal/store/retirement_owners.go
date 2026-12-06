@@ -42,6 +42,9 @@ type RetirementOwner struct {
 	BusyWithoutOwnerLock bool
 	Pending              bool
 	Canonical            bool
+	// Fingerprint is the inventory identity a sweep listing observed: branch,
+	// worktree and the newest run of the owner's family. Retiring stores it.
+	Fingerprint string
 }
 
 // RetirementBoundary fixes the inclusive end of a pass so new tasks cannot
@@ -52,23 +55,63 @@ func (db *DB) RetirementBoundary(ctx context.Context) (int64, error) {
 	return id, err
 }
 
+// retirementFingerprintSQL identifies an owner's inventory: any new run,
+// branch or worktree registration changes it and so revives a retired owner.
+const retirementFingerprintSQL = `COALESCE(sessions.branch,'')||'|'||COALESCE(sessions.worktree_path,'')||'|'||(SELECT COALESCE(MAX(r.id),0) FROM runs r WHERE r.session_id IN (SELECT f.id FROM sessions f WHERE f.id=sessions.id OR (f.repo_id=sessions.repo_id AND f.issue_number IN (SELECT issue_number FROM managed_stories WHERE parent_task=sessions.task_ref))))`
+
+// retirementUnknownIntentSQL selects an uncertain removal of the outer owner.
+const retirementUnknownIntentSQL = `SELECT 1 FROM retirement_intents WHERE session_id=sessions.id AND outcome='unknown'`
+
 // ListRetirementOwners returns a bounded stable page; closed and remote-only
 // tasks remain discoverable because ownership comes from durable sessions.
 func (db *DB) ListRetirementOwners(ctx context.Context, afterID, throughID int64, limit int) ([]RetirementOwner, error) {
+	return db.listRetirementOwners(ctx, retirementOwnersSQL+` ORDER BY sessions.id LIMIT ?`, afterID, throughID, limit)
+}
+
+// retirementOwnersSQL pages canonical owners with their listed fingerprint.
+const retirementOwnersSQL = `SELECT sessions.id,` + retirementFingerprintSQL + ` FROM sessions WHERE sessions.id>? AND sessions.id<=? AND NOT EXISTS (` + retirementSharedStorySQL + `)`
+
+// ListRetirementSweepOwners is the daemon sweep's page: it skips owners whose
+// resources were all confirmed absent while their inventory is unchanged,
+// unless an uncertain removal is still pending for them.
+func (db *DB) ListRetirementSweepOwners(ctx context.Context, afterID, throughID int64, limit int) ([]RetirementOwner, error) {
+	return db.listRetirementOwners(ctx, retirementOwnersSQL+` AND (sessions.retired_fingerprint='' OR sessions.retired_fingerprint<>(`+retirementFingerprintSQL+`) OR EXISTS(`+retirementUnknownIntentSQL+`)) ORDER BY sessions.id LIMIT ?`, afterID, throughID, limit)
+}
+
+// MarkRetirementRetired records that every resource of the owner was confirmed
+// absent for the listed fingerprint. A pending uncertain removal, or an
+// inventory that changed since the listing, leaves the owner sweepable.
+func (db *DB) MarkRetirementRetired(ctx context.Context, id int64, fingerprint string) (bool, error) {
+	if id <= 0 || fingerprint == "" {
+		return false, fmt.Errorf("store: invalid retirement fingerprint")
+	}
+	res, err := db.sql.ExecContext(ctx, `UPDATE sessions SET retired_fingerprint=? WHERE id=? AND ?=(`+retirementFingerprintSQL+`) AND NOT EXISTS(`+retirementUnknownIntentSQL+`)`, fingerprint, id, fingerprint)
+	if err != nil {
+		return false, fmt.Errorf("store: mark retirement retired: %w", err)
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
+}
+
+func (db *DB) listRetirementOwners(ctx context.Context, query string, afterID, throughID int64, limit int) ([]RetirementOwner, error) {
 	if limit < 1 || limit > 100 {
 		return nil, fmt.Errorf("retirement page size must be between 1 and 100")
 	}
-	rows, err := db.sql.QueryContext(ctx, `SELECT sessions.id FROM sessions WHERE sessions.id>? AND sessions.id<=? AND NOT EXISTS (`+retirementSharedStorySQL+`) ORDER BY sessions.id LIMIT ?`, afterID, throughID, limit)
+	rows, err := db.sql.QueryContext(ctx, query, afterID, throughID, limit)
 	if err != nil {
 		return nil, err
 	}
-	var ids []int64
+	type listed struct {
+		id          int64
+		fingerprint string
+	}
+	var page []listed
 	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
+		var l listed
+		if err := rows.Scan(&l.id, &l.fingerprint); err != nil {
 			return nil, fmt.Errorf("read retirement owner: %w", errors.Join(err, rows.Close()))
 		}
-		ids = append(ids, id)
+		page = append(page, l)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, errors.Join(err, rows.Close())
@@ -76,16 +119,17 @@ func (db *DB) ListRetirementOwners(ctx context.Context, afterID, throughID int64
 	if err := rows.Close(); err != nil {
 		return nil, err
 	}
-	owners := make([]RetirementOwner, 0, len(ids))
-	for _, id := range ids {
-		owner, err := db.GetRetirementOwner(ctx, id)
+	owners := make([]RetirementOwner, 0, len(page))
+	for _, l := range page {
+		owner, err := db.GetRetirementOwner(ctx, l.id)
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
-			owner.Session.ID = id
+			owner.Session.ID = l.id
 			owner.ObservationError = err
 		}
+		owner.Fingerprint = l.fingerprint
 		owners = append(owners, owner)
 	}
 	return owners, nil

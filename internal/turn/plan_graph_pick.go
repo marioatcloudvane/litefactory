@@ -51,6 +51,10 @@ func pickPlanStep(s planbrief.PlanState, story string, issued map[string]bool) (
 	} else if ok {
 		return planPick{Key: key, Stage: "story", Create: true}, nil
 	}
+	if s.WholeOpen() {
+		// A parent without stories plans through one whole plan, approved once.
+		return planPick{Stage: planWholeStage}, nil
+	}
 	if len(s.Stories) == 0 {
 		if s.StorySet != nil && s.StorySet.Promoted {
 			// Promoted with keys not yet reserved: there is nothing to propose again.
@@ -92,7 +96,11 @@ func (r *planGraphRuntime) selectDiscussion(ctx context.Context) error {
 		key = reply.Key
 	}
 	if key == "" {
-		r.setPick(s, "", planSetStage)
+		stage := planSetStage
+		if s.WholeOpen() {
+			stage = planWholeStage
+		}
+		r.setPick(s, "", stage)
 		return nil
 	}
 	if reason := s.PlanReplyReason(key, r.req.Trigger.Body); reason != "" {
@@ -192,7 +200,7 @@ func (r *planGraphRuntime) clearSettledEffect(ctx context.Context, item planbrie
 	})
 }
 
-// ownerEditConflict is the hold a story gets when a write's readback differs
+// ownerEditConflict is the hold a story gets when its stored revision differs
 // from the expected content, on the assumption that the owner edited it.
 const ownerEditConflict = "owner edits conflict with expected content revision"
 

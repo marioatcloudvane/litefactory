@@ -3523,8 +3523,9 @@ func providerRateLimited(err error) bool {
 }
 
 // lowDisk reports whether free space on the daemon volume is below the
-// configured threshold and logs the shortage. An unreadable volume does not
-// hold work: the guard prevents a full disk, it does not gate on probes.
+// configured threshold after the factory Go build cache was cleaned; the
+// shortage is logged once per incident (readFreeDisk). An unreadable volume
+// does not hold work: the guard prevents a full disk, it does not gate on probes.
 func (d *Daemon) lowDisk(ctx context.Context) bool {
 	if d.minFreeDiskBytes == 0 || d.diskPath == "" {
 		return false
@@ -3535,10 +3536,6 @@ func (d *Daemon) lowDisk(ctx context.Context) bool {
 	d.diskObservation.mu.Lock()
 	free := *d.diskObservation.value.FreeBytes
 	d.diskObservation.mu.Unlock()
-	d.log.WarnContext(ctx, "free disk space below threshold; no run starts until space is freed",
-		slog.String("path", d.diskPath),
-		slog.Uint64("free_bytes", free),
-		slog.Uint64("required_bytes", d.minFreeDiskBytes))
 	held := fmt.Sprintf("New runs wait: free disk %.1f GiB is below the %d GiB minimum.",
 		float64(free)/(1<<30), d.minFreeDiskBytes>>30)
 	d.runsHeld.Store(&held)

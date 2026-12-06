@@ -319,7 +319,7 @@ type brainstormPlanRunner struct {
 func (*brainstormPlanRunner) SupportsMCP() bool { return true }
 
 func (r *brainstormPlanRunner) Run(ctx context.Context, req agent.Request) (*agent.RunResult, error) {
-	if req.Graph == nil || req.Graph.Node != "set_agent" {
+	if req.Graph == nil || req.Graph.Node != "plan_agent" {
 		return nil, fmt.Errorf("unexpected agent run %+v", req.Graph)
 	}
 	brief := ""

@@ -87,11 +87,15 @@ func (db *DB) readTaskAdvisorySnapshot(ctx context.Context, task string, savedPl
 		if s.Instance.Status != GraphRunning && (!savedPlan || s.Definition.Mode != "plan" || s.Instance.Status != GraphSucceeded) {
 			return ErrJudgeSourceUnavailable
 		}
-		err = tx.QueryRowContext(ctx, `SELECT files FROM research_launch_definitions WHERE instance_id=? AND length(files)<=16777216 ORDER BY id DESC LIMIT 1`, s.Instance.ID).Scan(&s.Files)
+		var refs sql.NullString
+		err = tx.QueryRowContext(ctx, `SELECT files,files_refs FROM research_launch_definitions WHERE instance_id=? AND length(files)<=16777216 ORDER BY id DESC LIMIT 1`, s.Instance.ID).Scan(&s.Files, &refs)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
 		if err != nil {
+			return err
+		}
+		if s.Files, err = joinCaptureFiles(ctx, tx, s.Files, refs); err != nil {
 			return err
 		}
 		wait, e := scanGraphOwnerWait(tx.QueryRowContext(ctx, `SELECT `+graphWaitColumns+` FROM graph_owner_waits WHERE instance_id=? AND state IN ('waiting','claimed') ORDER BY rowid DESC LIMIT 1`, s.Instance.ID))
