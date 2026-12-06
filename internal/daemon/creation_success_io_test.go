@@ -237,9 +237,12 @@ func TestCreationAcceptanceIO_AdmissionGapAndReceiptRecovery(t *testing.T) {
 }
 
 // AC-009: neither counterfeit receipts nor an empty listing authorize another
-// POST. Once exact trusted evidence appears, the same delivery can complete.
+// POST. Once trusted evidence appears, the same delivery can complete. The
+// factory's comment is identified by marker, bot author and destination, not
+// by its exact body: a tracker may rewrite the stored Markdown (#1586), so a
+// rewritten body completes the delivery without a repost.
 func TestCreationAcceptanceIO_UntrustedEvidenceRemainsPending(t *testing.T) {
-	for _, variant := range []string{"wrong bot", "wrong destination", "changed body", "missing receipt"} {
+	for _, variant := range []string{"wrong bot", "wrong destination", "rewritten body", "missing receipt"} {
 		t.Run(variant, func(t *testing.T) {
 			f := newPublicationIO(t)
 			task := rejectionTask(t, f)
@@ -263,7 +266,7 @@ func TestCreationAcceptanceIO_UntrustedEvidenceRemainsPending(t *testing.T) {
 							bot = 11
 						case "wrong destination":
 							destination = "https://github.com/other/api/issues/278#issuecomment-991"
-						case "changed body":
+						case "rewritten body":
 							body = "altered\n" + body
 						}
 					}
@@ -283,6 +286,13 @@ func TestCreationAcceptanceIO_UntrustedEvidenceRemainsPending(t *testing.T) {
 			rejectionRestart(t, f)
 			task.tickAt = f.now
 			publicationMust(t, f.d.handleComment(t.Context(), task, c))
+			if variant == "rewritten body" {
+				rejectionWatermark(t, f, 70)
+				if f.posts != 1 {
+					t.Fatalf("rewritten receipt not recognised: posts=%d", f.posts)
+				}
+				return
+			}
 			rejectionWatermark(t, f, 0)
 			retained, pending, err := f.db.FindPendingReportDelivery(t.Context(), f.session.ID, 70)
 			publicationMust(t, err)
