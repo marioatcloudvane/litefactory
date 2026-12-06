@@ -26,6 +26,8 @@ func TestExpandBareApprovalBindsTheOneWaitingReview(t *testing.T) {
 		{"bare story", "/approve-plan", "", "/approve-plan story-001 story c1", one, false},
 		{"story with guidance", "/approve-plan ship it\nmore notes", "", "/approve-plan story-001 story c1\nship it\nmore notes", one, false},
 		{"explicit story kept", "/approve-plan story-001 story old", "", "/approve-plan story-001 story old", one, false},
+		{"wrong story kept", "/approve-plan foreign story c1", "", "/approve-plan foreign story c1", one, false},
+		{"short set hash kept", "/approve-plan-set deadbeef", "", "/approve-plan-set deadbeef", one, false},
 		{"scoped to its story", "/approve-plan", "story-002", "/approve-plan story-002 story c2", two, false},
 		{"several waiting", "/approve-plan", "", "", two, true},
 		{"not a command", "please change x", "", "please change x", one, false},

@@ -3,13 +3,31 @@ package planbrief
 import (
 	"errors"
 	"regexp"
+	"slices"
 	"strings"
 )
 
 var (
-	planRevisionText = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	// planRevisionText matches a full or shortened revision: an explicit
+	// revision is checked exactly, so a stale or wrong one is refused rather
+	// than read as guidance and bound to the review waiting now.
+	planRevisionText = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
 	planStoryKeyText = regexp.MustCompile(`^story-[0-9]{3,}$`)
 )
+
+// explicitStoryApproval reports an `/approve-plan <key> <stage> <candidate>`
+// command: its second word names a story key, or its third word names a stage.
+// Such a command keeps its exact checks, so a wrong-story or stale approval is
+// refused and never bound to another waiting review.
+func (s PlanState) explicitStoryApproval(fields []string) bool {
+	if len(fields) < 2 {
+		return false
+	}
+	if planStoryKeyText.MatchString(fields[1]) || slices.ContainsFunc(s.Stories, func(item PlanStoryState) bool { return item.Key == fields[1] }) {
+		return true
+	}
+	return len(fields) > 2 && slices.Contains(planStages, fields[2])
+}
 
 // ExpandBareApproval binds an approval command written without its revision or
 // story arguments, such as a bare `/approve-plan-set` or `/approve-plan looks
@@ -40,7 +58,7 @@ func (s PlanState) ExpandBareApproval(body, key string) (string, error) {
 			command, extra = PlanSetPromotionCommand(set.Revision), fields[2:]
 			break
 		}
-		if len(fields) > 1 && planStoryKeyText.MatchString(fields[1]) {
+		if s.explicitStoryApproval(fields) {
 			return body, nil
 		}
 		var waiting []string
