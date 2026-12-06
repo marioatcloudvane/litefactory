@@ -31,7 +31,7 @@ func planRequestID(instanceID, attemptID int64) string {
 func planGraphBinding(state planbrief.PlanState, story, stage string, instanceID, attemptID int64, existingRevision string) (agentresult.PlanGraphBinding, error) {
 	// The set stage is about no story, so it has no upstream candidates to bind.
 	upstream := []string{}
-	if stage != planSetStage {
+	if !planParentStage(stage) {
 		var err error
 		if upstream, err = state.UpstreamReferences(story, stage); err != nil {
 			return agentresult.PlanGraphBinding{}, fmt.Errorf("resolve Plan upstream references: %w", err)
@@ -56,7 +56,7 @@ func (r *planGraphRuntime) resultContext(ctx context.Context, a ActivityRequest)
 		return agentresult.Context{}, err
 	}
 	existing := ""
-	if r.stage != planSetStage {
+	if !planParentStage(r.stage) {
 		draft, err := r.opts.DB.GetPlanStoryDraft(ctx, r.parentRef.String(), r.selected)
 		switch {
 		case err == nil && draft.Candidate != "":
@@ -127,7 +127,7 @@ func (r *planGraphRuntime) notePublishing(a ActivityRequest, err error) {
 // recorded result is then refused as stale.
 func (r *planGraphRuntime) reboundUpstream(state planbrief.PlanState, a ActivityRequest, current []string) []string {
 	basis := r.prepared
-	if r.stage == planSetStage || basis.attempt != a.NodeAttemptID || basis.review == "" || slices.Equal(basis.upstream, current) {
+	if planParentStage(r.stage) || basis.attempt != a.NodeAttemptID || basis.review == "" || slices.Equal(basis.upstream, current) {
 		return current
 	}
 	own := func(refs []string) []string {

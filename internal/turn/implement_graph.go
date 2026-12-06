@@ -197,6 +197,12 @@ func (rt *implementRuntime) admit(ctx context.Context) (Result, error) {
 // resumeDispatch enters the graph at an instance's current node with the
 // definition it was admitted under. Nothing here is a fresh admission.
 func (rt *implementRuntime) resumeDispatch(ctx context.Context) (Result, error) {
+	// The capture comes first: entering the next node may move the instance
+	// onto the installed graph.
+	definition, err := capturedImplement(ctx, rt.opts, rt.req)
+	if err != nil {
+		return rt.result, err
+	}
 	instance, err := rt.opts.DB.LatestWorkflowInstance(ctx, rt.req.SessionID, string(agent.ModeImplement))
 	if err != nil {
 		return rt.result, fmt.Errorf("resume implement dispatch: %w", err)
@@ -205,10 +211,6 @@ func (rt *implementRuntime) resumeDispatch(ctx context.Context) (Result, error) 
 		return rt.result, errors.New("implement graph dispatch targets an instance that is no longer running")
 	}
 	pin, err := rt.opts.DB.GetGraphDefinition(ctx, instance.DefinitionID)
-	if err != nil {
-		return rt.result, err
-	}
-	definition, err := capturedImplement(ctx, rt.opts, rt.req)
 	if err != nil {
 		return rt.result, err
 	}

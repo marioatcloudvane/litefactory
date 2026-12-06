@@ -255,7 +255,7 @@ func (s *AgentResultService) prepare(ctx context.Context, data []byte) (candidat
 // factory-bound owner path alone promotes, and only a graph-bound run can carry it,
 // because validation refuses those branches under the legacy Plan contract.
 func creationCapablePlan(plan *agentresult.Plan, outcome string) bool {
-	if plan == nil || plan.StoryRequest != nil || plan.StorySet != nil {
+	if plan == nil || plan.StoryRequest != nil || plan.StorySet != nil || plan.StoryPlan != nil {
 		return false
 	}
 	return outcome == "completed" || len(plan.Stories) > 0

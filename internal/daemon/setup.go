@@ -231,7 +231,7 @@ func Open(ctx context.Context, s Setup) (*Daemon, Startup, error) {
 	if err != nil {
 		return nil, Startup{}, err
 	}
-	s.Logger.InfoContext(ctx, "factory Go cache routing", slog.String("main", caches.Main), slog.String("reviewer", caches.Reviewer), slog.String("automatic_cleanup", "unavailable"))
+	s.Logger.InfoContext(ctx, "factory Go cache routing", slog.String("main", caches.Main), slog.String("reviewer", caches.Reviewer), slog.Bool("cleaned_on_low_disk", s.Config.Settings.MinFreeDiskGB > 0))
 	gitBinary, err := git.Resolve(ctx)
 	if err != nil {
 		return nil, Startup{}, fmt.Errorf("the daemon needs git: %w", err)

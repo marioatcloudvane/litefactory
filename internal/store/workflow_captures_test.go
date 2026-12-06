@@ -130,7 +130,9 @@ func TestWorkflowCaptureBoundsCorruptionAndHistoricalReadability(t *testing.T) {
 	}
 }
 
-func TestWorkflowCaptureHistoricalAdmissionRequiresUniqueEvidence(t *testing.T) {
+// A running instance without an open wait or attempt resolves to its newest
+// capture; only an instance with no capture at all is refused.
+func TestWorkflowCaptureHistoricalAdmissionUsesNewestEvidence(t *testing.T) {
 	for _, count := range []int{0, 1, 2} {
 		t.Run(fmt.Sprint(count), func(t *testing.T) {
 			db, launch := captureFixture(t)
@@ -153,9 +155,9 @@ func TestWorkflowCaptureHistoricalAdmissionRequiresUniqueEvidence(t *testing.T) 
 				launchID = admitted.LaunchID
 			}
 			saved, err := db.WorkflowCaptureForAdmission(t.Context(), launch.SessionID, 100, "research")
-			if count == 1 {
+			if count > 0 {
 				if err != nil || saved.ID != launchID {
-					t.Fatalf("unique history refused: %+v %v", saved, err)
+					t.Fatalf("history did not resolve to the newest capture: %+v %v", saved, err)
 				}
 			} else if !errors.Is(err, ErrGraphInvariant) || errors.Is(err, ErrNotFound) {
 				t.Fatalf("unverified saved graph treated as fresh: %+v %v", saved, err)

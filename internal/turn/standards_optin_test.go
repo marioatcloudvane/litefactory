@@ -204,7 +204,7 @@ func TestGrantedRoleGetsOptionalStandardsTools(t *testing.T) {
 // The grant is declared in the DOT, for the story worker, the technical planner
 // and the architecture reviewer only, in every canonical team source.
 func TestStandardsGrantDeclaredOnlyForThreeRoles(t *testing.T) {
-	want := map[string][]string{"implement": {"story-worker"}, "plan": {"plan-technical"}, "validate": {"validate-reviewer"}}
+	want := map[string][]string{"implement": {"story-worker"}, "plan": {"plan", "plan-technical"}, "validate": {"validate-reviewer"}}
 	var graphs []string
 	for _, root := range []string{"../../teams/source"} {
 		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {

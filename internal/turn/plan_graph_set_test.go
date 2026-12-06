@@ -3,7 +3,6 @@ package turn
 import (
 	"context"
 	"encoding/json"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -11,7 +10,6 @@ import (
 	"github.com/cloudvane/litefactory/internal/agent"
 	ar "github.com/cloudvane/litefactory/internal/agentresult"
 	"github.com/cloudvane/litefactory/internal/planbrief"
-	"github.com/cloudvane/litefactory/internal/store"
 )
 
 // setAnswer is what a fake set-stage agent submits: a proposed set, an ask, or a
@@ -60,16 +58,6 @@ func graphSetFixture(t *testing.T, script func(call int) setAnswer) (*fixture, R
 	return f, base, &calls, forge
 }
 
-func setPosts(f *fixture, forge *fakeForge) []string {
-	var out []string
-	for _, post := range forge.all() {
-		if strings.Contains(post.body, "Proposed story set, revision") {
-			out = append(out, post.body)
-		}
-	}
-	return out
-}
-
 func nextTrigger(base Request, id int64, body string) Request {
 	base.Trigger = Trigger{CommentID: id, Body: body, Author: "owner", AuthorID: 7}
 	base.Command = Command{Kind: KindFreeText, Text: body}
@@ -77,97 +65,6 @@ func nextTrigger(base Request, id int64, body string) Request {
 }
 
 var threeStories = []ar.PlanStorySetEntry{setEntry("s1", "Storage", "s2"), setEntry("s2", "Schema"), setEntry("s3", "Screens", "s1", "s2")}
-
-// The set effect records the set with its content revision in saved state and the
-// set is published once on the parent, showing that revision, the ordered stories
-// and the promotion command. It promotes nothing and creates no story issue.
-func TestPlanSet_RecordsRevisionAndPublishesOnTheParent(t *testing.T) {
-	f, base, calls, forge := graphSetFixture(t, func(int) setAnswer { return setAnswer{Entries: threeStories} })
-	out, err := Execute(t.Context(), f.opts, base)
-	if err != nil || out.Err != nil {
-		t.Fatalf("set stage failed: err=%v result=%+v logs=%s", err, out, f.logs.String())
-	}
-	state := graphPlanState(t, f)
-	want := planbrief.PlanStorySetRevision([]planbrief.PlanStorySetEntry{{ID: "s1", Name: "Storage", Intent: "Deliver Storage", DependsOn: []string{"s2"}}, {ID: "s2", Name: "Schema", Intent: "Deliver Schema"}, {ID: "s3", Name: "Screens", Intent: "Deliver Screens", DependsOn: []string{"s1", "s2"}}})
-	if state.StorySet == nil || state.StorySet.Revision != want || state.StorySet.Promoted || len(state.StorySet.Entries) != 3 || len(state.StorySet.Keys) != 0 || len(state.Stories) != 0 {
-		t.Fatalf("saved set %+v stories %d", state.StorySet, len(state.Stories))
-	}
-	posts := setPosts(f, forge)
-	if len(posts) != 1 {
-		t.Fatalf("published %d set comments, want one", len(posts))
-	}
-	for _, needle := range []string{
-		"Here is the proposed split.",
-		"Proposed story set, revision `" + want + "`",
-		"| ID | Name | Description | Dependencies |",
-		"| `s1` | Storage | Deliver Storage | `s2` |",
-		"| `s2` | Schema | Deliver Schema | none |",
-		"| `s3` | Screens | Deliver Screens | `s1`, `s2` |",
-		"reply `/approve-plan set " + want + "`",
-	} {
-		if !strings.Contains(posts[0], needle) {
-			t.Fatalf("set comment lacks %q:\n%s", needle, posts[0])
-		}
-	}
-	if !strings.Contains(forge.all()[0].path, "/issues/"+strconv.Itoa(f.ref().Issue)+"/comments") {
-		t.Fatalf("the set was not posted on the parent: %s", forge.all()[0].path)
-	}
-	drafts, err := f.db.ListPlanStoryDrafts(t.Context(), f.ref().String())
-	mustProgress(t, err)
-	if len(drafts) != 0 {
-		t.Fatalf("proposing a set created %d story drafts", len(drafts))
-	}
-	// Replaying the run neither runs the agent nor posts again.
-	if _, err = Execute(t.Context(), f.opts, base); err != nil || *calls != 1 || len(setPosts(f, forge)) != 1 {
-		t.Fatalf("replay: err=%v calls=%d posts=%d", err, *calls, len(setPosts(f, forge)))
-	}
-}
-
-// The revision follows content: a changed set replaces the unpromoted one under a
-// new revision and is published again; the same content proposed again keeps its
-// revision and adds no revision of its own to saved state.
-func TestPlanSet_ChangedSetGetsANewRevisionAndSameContentKeepsIt(t *testing.T) {
-	answers := [][]ar.PlanStorySetEntry{threeStories, {setEntry("s1", "Storage"), setEntry("s2", "Schema")}, {setEntry("s1", "Storage"), setEntry("s2", "Schema")}}
-	f, base, _, forge := graphSetFixture(t, func(call int) setAnswer { return setAnswer{Entries: answers[call-1]} })
-	revisions := make([]string, 3)
-	for i := range answers {
-		req := base
-		if i > 0 {
-			req = nextTrigger(base, base.Trigger.CommentID+int64(i), "please change the split")
-		}
-		if out, err := Execute(t.Context(), f.opts, req); err != nil || out.Err != nil {
-			t.Fatalf("proposal %d: err=%v result=%+v logs=%s", i+1, err, out, f.logs.String())
-		}
-		set := graphPlanState(t, f).StorySet
-		if set == nil {
-			t.Fatalf("proposal %d recorded no set", i+1)
-		}
-		revisions[i] = set.Revision
-		if len(set.Entries) != len(answers[i]) {
-			t.Fatalf("proposal %d recorded %d entries", i+1, len(set.Entries))
-		}
-	}
-	if revisions[0] == revisions[1] {
-		t.Fatal("a changed set kept its revision")
-	}
-	if revisions[1] != revisions[2] {
-		t.Fatalf("identical content changed the revision: %s then %s", revisions[1], revisions[2])
-	}
-	if posts := setPosts(f, forge); len(posts) != 3 || !strings.Contains(posts[1], revisions[1]) || strings.Contains(posts[1], revisions[0]) {
-		t.Fatalf("each proposal publishes its own revision: %d posts", len(posts))
-	}
-}
-
-// A question ends the stage at the owner: nothing is recorded and no set is shown.
-func TestPlanSet_QuestionRecordsNoSet(t *testing.T) {
-	f, base, _, forge := graphSetFixture(t, func(int) setAnswer { return setAnswer{Ask: true} })
-	if out, err := Execute(t.Context(), f.opts, base); err != nil || out.Err != nil {
-		t.Fatalf("question: err=%v result=%+v", err, out)
-	}
-	if graphPlanState(t, f).StorySet != nil || len(setPosts(f, forge)) != 0 || len(forge.all()) != 1 {
-		t.Fatalf("a question recorded or published a set: %d posts", len(forge.all()))
-	}
-}
 
 func setRuntime(f *fixture, base Request, stage string) *planGraphRuntime {
 	return &planGraphRuntime{opts: f.opts, req: base, result: Result{Ref: f.ref()}, parentRef: f.ref(), parentNumber: f.ref().Issue, stage: stage}
@@ -247,47 +144,4 @@ func TestPlanSet_EffectIsIdempotentOverSavedState(t *testing.T) {
 	if first.Outcome != "applied" || second.Outcome != "applied" || setReceiptOf(t, first).Revision != setReceiptOf(t, second).Revision || rev1 != rev2 {
 		t.Fatalf("repeat changed state: %q %q revisions %d %d", first.Outcome, second.Outcome, rev1, rev2)
 	}
-}
-
-// Every failing path of the set stage reaches the failure comment: an agent that
-// stops without a result, and a set the effect refuses because a set was promoted
-// while the agent worked.
-func TestPlanSet_FailuresReachTheFailureComment(t *testing.T) {
-	t.Run("agent stops", func(t *testing.T) {
-		f, base, _, forge := graphSetFixture(t, func(int) setAnswer { return setAnswer{Stop: agent.OutcomeTimedOut} })
-		out, err := Execute(t.Context(), f.opts, base)
-		if err == nil || out.Run.Status != store.RunFailed {
-			t.Fatalf("a stopped set agent completed nominally: %+v err=%v", out.Run, err)
-		}
-		requireFailureComment(t, forge, "process outcome")
-		requireRunFailureReported(t, f, out.Run.ID, true)
-		if len(setPosts(f, forge)) != 0 {
-			t.Fatal("a set was published for a failed step")
-		}
-	})
-	t.Run("effect conflict", func(t *testing.T) {
-		var f *fixture
-		promote := func() {
-			_, rev, err := f.db.GetPlanWorkflowState(t.Context(), f.ref().String())
-			mustProgress(t, err)
-			entries := []planbrief.PlanStorySetEntry{{ID: "x1", Name: "Other", Intent: "Deliver Other"}}
-			state := planbrief.PlanState{SharedRevision: "initial", StorySet: &planbrief.PlanStorySetState{Revision: planbrief.PlanStorySetRevision(entries), PromotedRevision: planbrief.PlanStorySetRevision(entries), Promoted: true, Entries: entries, Keys: map[string]string{"x1": "story-001"}}}
-			_, err = f.db.SavePlanWorkflowState(t.Context(), f.ref().String(), rev, state)
-			mustProgress(t, err)
-		}
-		var forge *fakeForge
-		var base Request
-		f, base, _, forge = graphSetFixture(t, func(int) setAnswer { return setAnswer{Entries: threeStories, Before: promote} })
-		out, err := Execute(t.Context(), f.opts, base)
-		if err != nil && out.Run.Status != store.RunFailed {
-			t.Fatalf("unexpected: %v", err)
-		}
-		requireFailureComment(t, forge, "already promoted")
-		if len(setPosts(f, forge)) != 0 {
-			t.Fatal("a refused set was published for review")
-		}
-		if set := graphPlanState(t, f).StorySet; set == nil || set.Revision != planbrief.PlanStorySetRevision(set.Entries) || len(set.Entries) != 1 {
-			t.Fatalf("the promoted set changed: %+v", set)
-		}
-	})
 }

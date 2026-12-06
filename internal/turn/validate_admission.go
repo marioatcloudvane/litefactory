@@ -754,6 +754,12 @@ const validateNoWaitText = "No Validate run is waiting for this command, so noth
 // resumeDispatch enters the graph at the instance's current node with the
 // definition it was admitted under. Nothing here is a fresh admission.
 func (rt *validateRuntimeState) resumeDispatch(ctx context.Context) (Result, error) {
+	// The capture comes first: entering the next node may move the instance
+	// onto the installed graph.
+	definition, err := capturedValidate(ctx, rt.opts, rt.req)
+	if err != nil {
+		return rt.result, err
+	}
 	instance, err := rt.opts.DB.LatestWorkflowInstance(ctx, rt.req.SessionID, string(agent.ModeValidate))
 	if err != nil {
 		return rt.result, fmt.Errorf("resume validate dispatch: %w", err)
@@ -762,10 +768,6 @@ func (rt *validateRuntimeState) resumeDispatch(ctx context.Context) (Result, err
 		return rt.result, errors.New("validate graph dispatch targets an instance that is no longer running")
 	}
 	pin, err := rt.opts.DB.GetGraphDefinition(ctx, instance.DefinitionID)
-	if err != nil {
-		return rt.result, err
-	}
-	definition, err := capturedValidate(ctx, rt.opts, rt.req)
 	if err != nil {
 		return rt.result, err
 	}

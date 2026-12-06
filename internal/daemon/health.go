@@ -102,7 +102,7 @@ func (d *Daemon) publishHealth(ctx context.Context, now time.Time) {
 	}
 	listener.Disk = d.diskStatus()
 	if listener.Disk != nil {
-		d.log.DebugContext(ctx, "Go cache observations", slog.String("main", listener.Disk.Main.Path), slog.String("main_size_state", listener.Disk.Main.State), slog.String("main_size_error", listener.Disk.Main.Error), slog.Int64("main_partial_bytes", listener.Disk.Main.PartialBytes), slog.String("reviewer", listener.Disk.Reviewer.Path), slog.String("reviewer_size_state", listener.Disk.Reviewer.State), slog.String("reviewer_size_error", listener.Disk.Reviewer.Error), slog.Int64("reviewer_partial_bytes", listener.Disk.Reviewer.PartialBytes), slog.String("automatic_cleanup", "unavailable"))
+		d.log.DebugContext(ctx, "Go cache observations", slog.String("main", listener.Disk.Main.Path), slog.String("main_size_state", listener.Disk.Main.State), slog.String("main_size_error", listener.Disk.Main.Error), slog.Int64("main_partial_bytes", listener.Disk.Main.PartialBytes), slog.String("reviewer", listener.Disk.Reviewer.Path), slog.String("reviewer_size_state", listener.Disk.Reviewer.State), slog.String("reviewer_size_error", listener.Disk.Reviewer.Error), slog.Int64("reviewer_partial_bytes", listener.Disk.Reviewer.PartialBytes), slog.String("automatic_cleanup", listener.Disk.AutomaticCleanup))
 	}
 	sig := healthSignature(listener, rows)
 	if p.written && sig == p.signature && now.Sub(p.writtenAt) < healthRefreshInterval {
