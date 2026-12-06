@@ -63,7 +63,10 @@ func (d *Daemon) RunRetirementBatch(ctx context.Context, now time.Time) (err err
 			d.log.ErrorContext(ctx, "retirement sweep incomplete", slog.String("sweep", s.ID), slog.Int64("cursor", s.Cursor), slog.Duration("duration", now.Sub(s.StartedAt)), slog.Any("outcomes", s.Counts), slog.Int("deferred", s.Deferred), slog.Bool("completed", false))
 		}
 	}()
-	owners, err := d.db.ListRetirementOwners(ctx, s.Cursor, s.Boundary, 1)
+	// Retired owners (every resource confirmed absent, inventory unchanged, no
+	// uncertain removal) are never revisited, so a pass only sees new, changed,
+	// kept or pending owners.
+	owners, err := d.db.ListRetirementSweepOwners(ctx, s.Cursor, s.Boundary, 1)
 	if err != nil {
 		return err
 	}
@@ -73,7 +76,7 @@ func (d *Daemon) RunRetirementBatch(ctx context.Context, now time.Time) (err err
 		if err := d.db.SaveRetirementSweep(ctx, s); err != nil {
 			return err
 		}
-		d.log.InfoContext(ctx, "retirement sweep complete", slog.String("sweep", s.ID), slog.Duration("duration", now.Sub(s.StartedAt)), slog.Int("owners", s.Owners), slog.Any("outcomes", s.Counts), slog.Int("deferred", s.Deferred), slog.Bool("completed", true), slog.Time("next_due", s.NextDue))
+		d.log.InfoContext(ctx, "retirement sweep complete", slog.String("sweep", s.ID), slog.Duration("duration", now.Sub(s.StartedAt)), slog.Int("owners", s.Owners), slog.Any("outcomes", s.Counts), slog.Int("deferred", s.Deferred), slog.Int("retired", s.Retired), slog.Bool("completed", true), slog.Time("next_due", s.NextDue))
 		return nil
 	}
 	owner := owners[0]
@@ -140,6 +143,16 @@ func (d *Daemon) RunRetirementBatch(ctx context.Context, now time.Time) (err err
 	}
 	if deferred {
 		s.Deferred++
+	} else if executionErr == nil && evaluation.Error == nil && evaluation.IssueError == "" && owner.Fingerprint != "" {
+		// Every resource is confirmed removed or absent: record the owner as
+		// retired so later passes skip it until its inventory changes.
+		retired, markErr := d.db.MarkRetirementRetired(parentCtx, owner.Session.ID, owner.Fingerprint)
+		if markErr != nil {
+			return markErr
+		}
+		if retired {
+			s.Retired++
+		}
 	}
 	s.Owners++
 	s.Cursor = owner.Session.ID

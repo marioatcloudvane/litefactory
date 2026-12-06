@@ -14,10 +14,14 @@ func TestAcceptanceReportPreservesFactualOutcomesAndAttribution(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, want := range []string{"AC-1: unmet", "OWNER-WAIVED", "AC-2: unverified", "missing test evidence", "code: advisory", n.Revision, n.Snapshot, n.Marker()} {
+		for _, want := range []string{"AC-1: unmet", "OWNER-WAIVED", "AC-2: unverified", "missing test evidence", "code: advisory", n.Marker()} {
 			if !strings.Contains(body.String(), want) {
 				t.Fatalf("missing %q in %s", want, body.String())
 			}
+		}
+		// Digests stay in the store; the owner reads the findings only.
+		if strings.Contains(body.String(), n.Revision) || strings.Contains(body.String(), n.Snapshot) {
+			t.Fatalf("visible digest in %s", body.String())
 		}
 		if !strings.HasSuffix(body.String(), n.Marker()) {
 			t.Fatal("reconciliation marker lost")

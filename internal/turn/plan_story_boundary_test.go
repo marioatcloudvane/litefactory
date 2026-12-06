@@ -406,7 +406,10 @@ func TestPlanBoundaryScopedArchitecturePersistsAcrossCycles(t *testing.T) {
 		})
 	}
 }
-func TestPlanBoundaryConcurrentUpdateIsUncertain(t *testing.T) {
+
+// The tracker is the source of truth (#1584): what the PATCH returned, here
+// with an edit that raced the write, is the new baseline. No read follows.
+func TestPlanBoundaryStoredResponseIsTheBaseline(t *testing.T) {
 	h, f, a, r, _ := planBoundarySetup(t)
 	created := planApply(t, h, a, r, "applied")
 	r.Operation = "update"
@@ -417,13 +420,14 @@ func TestPlanBoundaryConcurrentUpdateIsUncertain(t *testing.T) {
 	r.ChangedSections = []string{"intent"}
 	r.Draft.Problem = "Changed"
 	f.raceUpdate = true
-	receipt := planApply(t, h, a, r, "uncertain")
-	if !strings.Contains(receipt.Detail, "atomic CAS") {
-		t.Fatalf("dishonest race diagnosis %+v", receipt)
-	}
+	receipt := planApply(t, h, a, r, "applied")
+	f.mu.Lock()
+	title, _ := f.child["title"].(string)
+	body, _ := f.child["body"].(string)
+	f.mu.Unlock()
 	d, err := h.DB.GetPlanStoryDraft(t.Context(), a.Parent, a.SelectedKey)
-	if err != nil || d.Revision != created.Revision {
-		t.Fatalf("unconfirmed revision persisted %+v %v", d, err)
+	if err != nil || !strings.HasSuffix(body, "Concurrent owner edit") || d.Revision != PlanIssueRevision(title, body) || receipt.Revision != d.Revision {
+		t.Fatalf("baseline is not the stored response %+v %v", d, err)
 	}
 }
 

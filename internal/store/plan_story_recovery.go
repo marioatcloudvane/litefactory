@@ -104,6 +104,9 @@ func (db *DB) CompletePlanStoryEffect(ctx context.Context, d PlanStoryDraft, exp
 		if n != 1 {
 			return ErrPlanStateConflict
 		}
+		if err = appendPlanHistoryTx(ctx, tx, d.Parent); err != nil {
+			return err
+		}
 		if err = retainPlanNoticesTx(ctx, tx, d.Parent, state); err != nil {
 			return err
 		}
@@ -178,6 +181,9 @@ func (db *DB) SettlePlanStoryDebt(ctx context.Context, parent, request string, s
 		}
 		if n != 1 {
 			return errors.New("plan supersession revision changed")
+		}
+		if err = appendPlanHistoryTx(ctx, tx, parent); err != nil {
+			return err
 		}
 		if err = retainPlanNoticesTx(ctx, tx, parent, state); err != nil {
 			return err

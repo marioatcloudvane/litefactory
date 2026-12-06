@@ -146,8 +146,12 @@ func (db *DB) AdmitWorkflowLaunch(ctx context.Context, in WorkflowLaunch) (out W
 		var replayInstance int64
 		var replayDigest string
 		var replayFiles, replayMetadata []byte
-		e := tx.QueryRowContext(ctx, `SELECT id,instance_id,content_digest,files,provenance FROM research_launch_definitions WHERE session_id=? AND trigger_id=?`, in.SessionID, in.TriggerID).Scan(&out.LaunchID, &replayInstance, &replayDigest, &replayFiles, &replayMetadata)
+		var replayRefs sql.NullString
+		e := tx.QueryRowContext(ctx, `SELECT id,instance_id,content_digest,files,provenance,files_refs FROM research_launch_definitions WHERE session_id=? AND trigger_id=?`, in.SessionID, in.TriggerID).Scan(&out.LaunchID, &replayInstance, &replayDigest, &replayFiles, &replayMetadata, &replayRefs)
 		if e == nil {
+			if replayFiles, e = joinCaptureFiles(ctx, tx, replayFiles, replayRefs); e != nil {
+				return e
+			}
 			var replayMode string
 			if e = tx.QueryRowContext(ctx, `SELECT d.mode FROM graph_instances i JOIN graph_definitions d ON d.id=i.definition_id WHERE i.id=?`, replayInstance).Scan(&replayMode); e != nil {
 				return e
@@ -226,7 +230,17 @@ func (db *DB) AdmitWorkflowLaunch(ctx context.Context, in WorkflowLaunch) (out W
 				}
 			}
 		}
-		if e = tx.QueryRowContext(ctx, `INSERT INTO research_launch_definitions(session_id,trigger_id,instance_id,content_digest,topology_digest,files,provenance,files_digest) VALUES(?,?,?,?,?,?,?,?) RETURNING id`, in.SessionID, in.TriggerID, out.Instance.ID, in.ContentDigest, in.TopologyDigest, in.Files, metadata, captureBytesDigest(in.Files)).Scan(&out.LaunchID); e != nil {
+		// Each captured file is stored once in payload_blobs; the row keeps a
+		// manifest of digests unless the bytes would not rebuild exactly.
+		files, refs := in.Files, sql.NullString{}
+		manifest, split, e := splitCaptureFiles(ctx, tx, in.Files)
+		if e != nil {
+			return e
+		}
+		if split {
+			files, refs = []byte{}, sql.NullString{String: manifest, Valid: true}
+		}
+		if e = tx.QueryRowContext(ctx, `INSERT INTO research_launch_definitions(session_id,trigger_id,instance_id,content_digest,topology_digest,files,provenance,files_digest,files_refs) VALUES(?,?,?,?,?,?,?,?,?) RETURNING id`, in.SessionID, in.TriggerID, out.Instance.ID, in.ContentDigest, in.TopologyDigest, files, metadata, captureBytesDigest(in.Files), refs).Scan(&out.LaunchID); e != nil {
 			return e
 		}
 		if in.Mode == "plan" {

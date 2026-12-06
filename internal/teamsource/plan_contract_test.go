@@ -223,10 +223,16 @@ func TestPlanPackageDeclaresSetStageAndCreationCycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Profile.Start != "select_set" {
-		t.Fatalf("the set stage does not come first: start %q", d.Profile.Start)
+	// One whole plan comes first; the staged set flow is reached only by a
+	// parent that already has stories.
+	if d.Profile.Start != "select_plan" {
+		t.Fatalf("the plan stage does not come first: start %q", d.Profile.Start)
 	}
 	for _, c := range []struct{ node, outcome, want string }{
+		{"select_plan", "true", "plan_loop"},
+		{"select_plan", "false", "select_set"},
+		{"plan_draft", "applied", "plan_review"},
+		{"plan_review", "published", "waiting"},
 		{"select_set", "true", "set_loop"},
 		{"set_review", "published", "waiting"},
 		{"story_review", "published", "story_pick"},

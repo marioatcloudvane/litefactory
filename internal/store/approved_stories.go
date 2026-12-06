@@ -9,8 +9,9 @@ import (
 	"time"
 )
 
-// ApprovedStoryRevision preserves exactly the input selected by a promotion.
-// Its identity and digest are independent of subsequent GitHub body edits.
+// ApprovedStoryRevision is the story text an approved story is implemented
+// from. Approval admits the story; an unfinished story's text follows later
+// tracker edits through AdoptStoryRevision.
 type ApprovedStoryRevision struct {
 	ManagedStory
 	ParentID          int64
@@ -70,7 +71,27 @@ func (db *DB) ApproveManagedStories(ctx context.Context, parent string, generati
 	})
 }
 
-// ListApprovedStoryRevisions loads frozen content in story-key order without consulting live forge edits.
+// AdoptStoryRevision replaces an unfinished story's text with the tracker's
+// current text. The approval stays; stories that are engineering-complete,
+// verified or completed keep the text they were built against.
+func (db *DB) AdoptStoryRevision(ctx context.Context, r ApprovedStoryRevision) error {
+	if r.Title == "" || r.Body == "" || r.Hash == "" || r.FetchedAt.IsZero() {
+		return fmt.Errorf("store: invalid adopted revision")
+	}
+	return db.withTx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE managed_stories SET body_hash=? WHERE parent_task=? AND generation=? AND story_key=? AND issue_id=? AND state NOT IN ('completed','verified') AND engineering_complete=0`, r.Hash, r.ParentTask, r.Generation, r.Key, r.IssueID)
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil || n != 1 {
+			return errors.Join(err, fmt.Errorf("store: story %s is finished or unknown", r.Key))
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE approved_story_revisions SET title=?,body=?,digest=?,fetched_at=?,sizing_json='' WHERE parent_task=? AND generation=? AND story_key=?`, r.Title, r.Body, r.Hash, r.FetchedAt.UTC().Format(time.RFC3339Nano), r.ParentTask, r.Generation, r.Key)
+		return err
+	})
+}
+
+// ListApprovedStoryRevisions loads the adopted story text in story-key order.
 func (db *DB) ListApprovedStoryRevisions(ctx context.Context, parent string, generation int) ([]ApprovedStoryRevision, error) {
 	rows, err := db.sql.QueryContext(ctx, `SELECT s.parent_task,s.generation,s.story_key,s.issue_number,s.issue_id,s.body_hash,s.dependencies,s.state,s.engineering_complete,r.parent_id,r.title,r.body,r.digest,r.fetched_at FROM managed_stories s JOIN approved_story_revisions r USING(parent_task,generation,story_key) WHERE s.parent_task=? AND s.generation=? ORDER BY s.story_key`, parent, generation)
 	if err != nil {

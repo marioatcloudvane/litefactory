@@ -62,7 +62,7 @@ func (r *Reporter) ReportGraphDeliveryCompletion(ctx context.Context, instanceID
 		if progress.Binding.Summary != "" {
 			label = "Change"
 		}
-		return r.renderer.RenderReportDelivery(ctx, fmt.Sprintf("%s delivered: commit `%s` merged into `%s` through PR #%d (merge `%s`), and issue %s is closed.", label, progress.Commit, progress.Binding.Target, progress.PR.Number, progress.PR.MergeSHA, display.Reference())+"\n\nFactory action: commit, push, integration and issue closure.\n\n"+report.RenderExecutions(evidence, report.ExecutionReportLimit), "")
+		return r.renderer.RenderReportDelivery(ctx, fmt.Sprintf("%s delivered: commit `%s` merged into `%s` through PR #%d (merge `%s`), and issue %s is closed.", label, report.ShortCommit(progress.Commit), progress.Binding.Target, progress.PR.Number, report.ShortCommit(progress.PR.MergeSHA), display.Reference())+"\n\nFactory action: commit, push, integration and issue closure.\n\n"+report.RenderExecutions(evidence, report.ExecutionReportLimit), "")
 	})
 }
 

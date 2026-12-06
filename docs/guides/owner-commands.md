@@ -20,7 +20,7 @@ the daemon code that routes each command.
 An issue can also start work without a comment. If the issue is assigned to the
 owner, has a body and has no comments yet, the body is read as the first
 instruction. A body that names a command that cannot start work (for example a
-bare `/spike`, an unknown command, or a Plan or Validate control) does nothing
+bare `/validate`, an unknown command, or a Plan or Validate control) does nothing
 and gets no reply.
 
 ## How a comment is read
@@ -38,11 +38,11 @@ and gets no reply.
 
 | Syntax | What it causes |
 | --- | --- |
-| `/research <text>` | Runs Research on the text. |
-| `/plan <text>` | Runs Plan. On a parent with an approved, locked plan this is also the way to ask for a replan. |
-| `/implement <text>` | Runs Implement. Managed work needs an approved plan. |
-| `/validate <text>` | Runs Validate, a read-only check. |
-| `/spike <text>` | Runs Spike, a small experiment or ad-hoc change. |
+| `/research [text]` | Runs Research on the text, or on the issue when bare. |
+| `/plan [text]` | Runs Plan (bare plans the issue). On a parent with an approved, locked plan this is also the way to ask for a replan. |
+| `/implement [text]` | Runs Implement (bare continues the approved stories). Managed work needs an approved plan. |
+| `/validate <text>` | Runs Validate, a read-only check. Text is still required. |
+| `/spike [text]` | Runs Spike, a small experiment or ad-hoc change (bare works on the issue). |
 | Plain text | Continues the mode already chosen for the issue. With no mode chosen, the factory picks one itself. |
 | `replan` | The whole comment, any case. Reopens Plan on a parent whose plan is locked. There is no `/replan`. |
 

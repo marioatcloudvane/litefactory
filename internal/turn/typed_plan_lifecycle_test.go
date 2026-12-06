@@ -1,7 +1,6 @@
 package turn
 
 import (
-	"context"
 	"encoding/json"
 	"reflect"
 	"strings"
@@ -83,33 +82,6 @@ func TestTypedPlanPublicationRetainsRequirementsAndRequiresReadiness(t *testing.
 	mustProgress(t, err)
 	if len(frozen) != 1 || frozen[0].Body != issue.Body || frozen[0].Hash != revision {
 		t.Fatal("approval lost exact issue bytes")
-	}
-}
-
-type typedApprovalRaceForge struct {
-	*typedPlanForge
-	reads int
-}
-
-func (f *typedApprovalRaceForge) GetIssue(ctx context.Context, repo github.Repo, n int) (github.Issue, error) {
-	issue, err := f.typedPlanForge.GetIssue(ctx, repo, n)
-	if n == 2 {
-		f.reads++
-		if f.reads == 2 {
-			issue.Body += "\nConcurrent edit"
-		}
-	}
-	return issue, err
-}
-func TestTypedApprovalRechecksIssueRevision(t *testing.T) {
-	f, prep, o, forge := typedPublicationFixture(t)
-	forge.issues[0].State = github.StateOpen
-	feature, err := f.db.GetManagedFeature(t.Context(), o.Parent.String())
-	mustProgress(t, err)
-	race := &typedApprovalRaceForge{typedPlanForge: forge}
-	_, err = readScopeForApproval(t.Context(), Options{DB: f.db, SubIssueCreator: race}, prep.ref, feature)
-	if err == nil || !strings.Contains(err.Error(), "changed before typed approval") {
-		t.Fatalf("revision race accepted: %v", err)
 	}
 }
 

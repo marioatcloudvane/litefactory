@@ -99,6 +99,16 @@ func launchWorkflowGraph(ctx context.Context, opts Options, req Request, result 
 // the definition it was admitted under. Nothing here is a fresh admission.
 func resumeWorkflowDispatch(ctx context.Context, opts Options, req Request, result Result, workflow agent.Workflow, policy WorkflowPolicy, execute workflowEntry) (Result, error) {
 	mode := string(policy.Mode)
+	specs, err := WorkflowSpecs(policy)
+	if err != nil {
+		return result, err
+	}
+	// The capture comes first: entering the next node may move the instance
+	// onto the installed graph.
+	definition, err := capturedWorkflow(ctx, opts, req, workflow, specs)
+	if err != nil {
+		return result, err
+	}
 	instance, err := opts.DB.LatestWorkflowInstance(ctx, req.SessionID, mode)
 	if err != nil {
 		return result, fmt.Errorf("resume %s dispatch: %w", mode, err)
@@ -107,14 +117,6 @@ func resumeWorkflowDispatch(ctx context.Context, opts Options, req Request, resu
 		return result, fmt.Errorf("%s graph dispatch targets an instance that is no longer running", mode)
 	}
 	pin, err := opts.DB.GetGraphDefinition(ctx, instance.DefinitionID)
-	if err != nil {
-		return result, err
-	}
-	specs, err := WorkflowSpecs(policy)
-	if err != nil {
-		return result, err
-	}
-	definition, err := capturedWorkflow(ctx, opts, req, workflow, specs)
 	if err != nil {
 		return result, err
 	}
