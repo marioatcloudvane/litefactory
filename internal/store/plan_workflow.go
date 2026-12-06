@@ -218,5 +218,8 @@ func savePlanWorkflowStateTx(ctx context.Context, tx *sql.Tx, parent string, exp
 	if n != 1 {
 		return ErrPlanStateConflict
 	}
+	if e = appendPlanHistoryTx(ctx, tx, parent); e != nil {
+		return e
+	}
 	return retainPlanNoticesTx(ctx, tx, parent, state)
 }

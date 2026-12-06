@@ -40,6 +40,10 @@ func (db *DB) GetOwnerException(ctx context.Context, parent string, commentID in
 	if errors.Is(err, sql.ErrNoRows) {
 		return e, ErrNotFound
 	}
+	if e.RequestJSON == "" {
+		// A Validate shipping waiver keeps its request only as its expansion.
+		e.RequestJSON = e.ExpansionJSON
+	}
 	return e, err
 }
 
@@ -61,7 +65,7 @@ func (db *DB) RetainOwnerException(ctx context.Context, e OwnerException, decisi
 	return db.withTx(ctx, func(tx *sql.Tx) error {
 		var oldActor int64
 		var oldRequest string
-		err := tx.QueryRowContext(ctx, `SELECT actor_id,request_json FROM owner_exceptions WHERE parent_task=? AND comment_id=?`, e.Parent, e.CommentID).Scan(&oldActor, &oldRequest)
+		err := tx.QueryRowContext(ctx, `SELECT actor_id,CASE WHEN request_json='' THEN expansion_json ELSE request_json END FROM owner_exceptions WHERE parent_task=? AND comment_id=?`, e.Parent, e.CommentID).Scan(&oldActor, &oldRequest)
 		if err == nil {
 			if oldActor != e.ActorID || oldRequest != e.RequestJSON {
 				return fmt.Errorf("conflicting exception replay")

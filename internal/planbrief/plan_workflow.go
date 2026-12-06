@@ -30,6 +30,8 @@ type PlanState struct {
 	// SummaryDigest identifies the progress summary the parent last published, so
 	// an unchanged summary is not edited again. Only the parent writes it.
 	SummaryDigest string `json:"summary_digest,omitempty"`
+	// Whole is the one plan of a parent that plans without per-story stages.
+	Whole *PlanWhole `json:"whole,omitempty"`
 }
 
 // PlanStoryState retains one story's current stage, candidate and owner gates.
@@ -324,7 +326,7 @@ func (s *PlanState) UpstreamApproved(key, stage string) bool {
 // daemon's offer and for the run's pick, so one rule decides who may run.
 func (s *PlanState) StoryNextStep(key string) (stage string, create, ok bool) {
 	item, err := s.story(key)
-	if err != nil || !item.Active() || item.Blocked() {
+	if err != nil || !item.Active() || item.Blocked() || s.wholeUnsettled() {
 		return "", false, false
 	}
 	if !s.StoryDrafted(key) {
@@ -360,6 +362,10 @@ func (s *PlanState) StoryNextStep(key string) (stage string, create, ok bool) {
 // EligiblePlanStories returns independent ready work in stable key order.
 // A waiting or held story does not stop an unrelated story from progressing.
 func (s *PlanState) EligiblePlanStories() []string {
+	if s.wholeUnsettled() {
+		// Stories of an approved whole plan are being created; no stage runs.
+		return nil
+	}
 	var keys []string
 	for _, item := range s.Stories {
 		if !item.Active() || item.Wait != nil || item.Blocked() {

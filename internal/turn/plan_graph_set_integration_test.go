@@ -133,58 +133,20 @@ func setFlowParentPosts(f *fixture, forge *fakeForge, needle string) []string {
 	return out
 }
 
-// setFlowReviewSet drives the flow up to, but not including, the owner's current
-// promotion: the set is proposed and published with its revision and exact
-// command, the owner asks for a change so the agent proposes a set with another
-// revision, and a stale approval of the older revision, an agent-quoted command
-// and a non-owner command are each refused with nothing reserved or created. It
-// returns the older and the current revision.
-func setFlowReviewSet(t *testing.T, f *fixture, remote *graphPlanHTTP, base Request, forge *fakeForge, run *setFlowRun) (older, current string) {
+// setFlowReviewSet seeds the state a parent proposed before the one-plan flow:
+// an unpromoted set, whose older revision is no longer current. A stale approval
+// of the older revision, an agent-quoted command and a non-owner command are
+// each refused with nothing reserved or created. It returns both revisions.
+func setFlowReviewSet(t *testing.T, f *fixture, remote *graphPlanHTTP, base Request, _ *fakeForge, run *setFlowRun) (older, current string) {
 	t.Helper()
 	sets := setFlowSets()
 	older = planbrief.PlanStorySetRevision(setFlowEntries(sets[0]))
-	current = planbrief.PlanStorySetRevision(setFlowEntries(sets[1]))
+	current = saveProposedSet(t, f, setFlowEntries(sets[1]))
 	if older == current {
 		t.Fatal("the fixture's two sets share a revision")
 	}
+	requireRefusal(t, promoteRuntime(f, base, 799, 99, promoteCommand(current)).admitReply(t.Context()), "only the authenticated owner")
 
-	// (1) The set stage publishes the revisioned set on the parent.
-	if out, err := Execute(t.Context(), f.opts, base); err != nil || out.Err != nil || !out.Succeeded() {
-		t.Fatalf("set stage: err=%v result=%+v logs=%s", err, out, f.logs.String())
-	}
-	state := graphPlanState(t, f)
-	if state.StorySet == nil || state.StorySet.Revision != older || state.StorySet.Promoted || len(state.Stories) != 0 || len(state.StorySet.Keys) != 0 {
-		t.Fatalf("proposed set state %+v stories %d", state.StorySet, len(state.Stories))
-	}
-	if first := state.StorySet.Entries[0]; first.ID != "a" || !slices.Equal(first.DependsOn, []string{"c"}) {
-		t.Fatalf("the displayed first entry does not depend on the later one: %+v", first)
-	}
-	posts := setFlowParentPosts(f, forge, "Proposed story set, revision")
-	if len(posts) != 1 || !strings.Contains(posts[0], "`"+older+"`") || !strings.Contains(posts[0], promoteCommand(older)) || !strings.Contains(posts[0], "| `a` | Alpha |") || !strings.Contains(posts[0], "| `a` | Alpha | Deliver Alpha | `c` |") {
-		t.Fatalf("the set is not shown on the parent with its revision and exact command: %q", posts)
-	}
-	if run.setCalls != 1 || run.storyCalls != 0 || remote.creates != 0 || len(reservedOrdinals(t, f)) != 0 {
-		t.Fatalf("proposing reserved or created something: set=%d story=%d creates=%d", run.setCalls, run.storyCalls, remote.creates)
-	}
-
-	// The agent's comment quoted the current command, and that promoted nothing.
-	// Nor does a comment from someone who is not the owner.
-	requireRefusal(t, promoteRuntime(f, base, 799, 99, promoteCommand(older)).admitReply(t.Context()), "only the authenticated owner")
-
-	// (2) The owner asks for a different split: the agent proposes another revision.
-	if out, err := Execute(t.Context(), f.opts, nextTrigger(base, 800, "Please rename the second story.")); err != nil || out.Err != nil {
-		t.Fatalf("revised set stage: err=%v result=%+v logs=%s", err, out, f.logs.String())
-	}
-	state = graphPlanState(t, f)
-	if state.StorySet == nil || state.StorySet.Revision != current || state.StorySet.Promoted || run.setCalls != 2 {
-		t.Fatalf("revised set state %+v calls %d", state.StorySet, run.setCalls)
-	}
-	posts = setFlowParentPosts(f, forge, "Proposed story set, revision")
-	if len(posts) != 2 || !strings.Contains(posts[1], promoteCommand(current)) || strings.Contains(posts[1], promoteCommand(older)) {
-		t.Fatalf("the revised set is not published with its own revision: %d posts", len(posts))
-	}
-
-	// The older revision's approval is refused with an explanation and changes nothing.
 	before, _ := json.Marshal(graphPlanState(t, f))
 	out, err := Execute(t.Context(), f.opts, promoteTrigger(base, 801, 7, promoteCommand(older)))
 	if err != nil {
@@ -194,11 +156,8 @@ func setFlowReviewSet(t *testing.T, f *fixture, remote *graphPlanHTTP, base Requ
 		t.Fatalf("stale approval: disposition %v reason %q", out.Disposition, out.Reason)
 	}
 	after, _ := json.Marshal(graphPlanState(t, f))
-	if string(before) != string(after) || len(reservedOrdinals(t, f)) != 0 || remote.creates != 0 || run.storyCalls != 0 || run.setCalls != 2 {
+	if string(before) != string(after) || len(reservedOrdinals(t, f)) != 0 || remote.creates != 0 || run.storyCalls != 0 || run.setCalls != 0 {
 		t.Fatalf("the stale approval changed state, reserved ordinals, ran an agent or created an issue:\n%s\n%s", before, after)
-	}
-	if set := graphPlanState(t, f).StorySet; set.Promoted || len(set.Keys) != 0 {
-		t.Fatalf("the stale approval promoted: %+v", set)
 	}
 	return older, current
 }
@@ -328,7 +287,7 @@ func TestPlanSetFlow_PublishedRevisionStaleRefusalPromotionAndDraftingOrder(t *t
 		}
 	}
 	want := []string{"story-002", "story-003", "story-001"}
-	if !slices.Equal(first, want) || run.setCalls != 2 {
+	if !slices.Equal(first, want) || run.setCalls != 0 {
 		t.Fatalf("first drafts %v (set calls %d), want %v", first, run.setCalls, want)
 	}
 	requireSetFlowCreated(t, f, remote, []string{"story-001", "story-002", "story-003"})

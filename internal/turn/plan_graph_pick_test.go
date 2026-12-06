@@ -35,22 +35,22 @@ func setState() planbrief.PlanState {
 	}
 }
 
-func TestPlanPick_ScopeWithoutStoriesOrSetStartsAtTheSetStage(t *testing.T) {
+func TestPlanPick_ScopeWithoutStoriesStartsAtThePlanStage(t *testing.T) {
 	t.Parallel()
 	got, err := pickPlanStep(planbrief.PlanState{SharedRevision: "initial"}, "", nil)
-	if err != nil || got != (planPick{Stage: "set"}) {
+	if err != nil || got != (planPick{Stage: planWholeStage}) {
 		t.Fatalf("pick %+v %v", got, err)
 	}
 }
 
-// An unpromoted set is proposed again on the owner's reply, which is how a
-// changed set gets a new revision; a promoted one is never proposed again.
-func TestPlanPick_UnpromotedSetIsProposedAgainAndPromotedSetNever(t *testing.T) {
+// An unpromoted set is replaced by one whole plan on the owner's reply; a
+// promoted one is never proposed again.
+func TestPlanPick_UnpromotedSetIsReplacedByThePlanAndPromotedSetNever(t *testing.T) {
 	t.Parallel()
 	s := planbrief.PlanState{SharedRevision: "initial", StorySet: setState().StorySet}
 	s.StorySet.Promoted = false
 	got, err := pickPlanStep(s, "", nil)
-	if err != nil || got != (planPick{Stage: "set"}) {
+	if err != nil || got != (planPick{Stage: planWholeStage}) {
 		t.Fatalf("an unpromoted set picked %+v %v", got, err)
 	}
 	s.StorySet.Promoted = true

@@ -140,9 +140,9 @@ func TestParseCommandStripsTheAskTag(t *testing.T) {
 			want: Command{Kind: KindSpike, Name: "/spike", Text: "look at the retry path", Tagged: true},
 		},
 		{
-			name: "a spike whose whole argument was the tag asks for text",
+			name: "a spike whose whole argument was the tag runs bare",
 			body: "/spike\n" + AskTag,
-			want: Command{Kind: KindSpikeEmpty, Name: "/spike", Tagged: true},
+			want: Command{Kind: KindSpike, Name: "/spike", Text: bareInstructions["/spike"], Tagged: true},
 		},
 		{
 			name: "a tag above a command still leaves the command first",

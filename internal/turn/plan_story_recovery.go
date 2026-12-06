@@ -462,5 +462,13 @@ func (h PlanStoryActivity) canReverifyContentConflict(ctx context.Context, a Pla
 	if raw != string(expected) {
 		return false, nil
 	}
+	// Only holds that the removed content readback produced (before #1584) are
+	// re-verified, by the request's marker: their write landed and only the
+	// comparison failed. A later hold may be a real owner edit after an
+	// unconfirmed write and stays the owner's to resolve.
+	historical, err := h.DB.HasPlanStoryEffectDetail(ctx, a.Parent, r.RequestID, "content readback")
+	if err != nil || !historical {
+		return false, err
+	}
 	return h.DB.HasPlanStoryMutation(ctx, a.Parent, r.RequestID, "update")
 }

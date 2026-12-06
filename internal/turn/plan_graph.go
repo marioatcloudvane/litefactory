@@ -161,6 +161,9 @@ func admitPlanExecution(ctx context.Context, o Options, req Request, result Resu
 		if err = r.recoverStoryEffects(ctx); err != nil {
 			return result, true, err
 		}
+		if err = r.materializeWhole(ctx); err != nil {
+			return result, true, err
+		}
 	}
 	if err = r.selectStory(ctx); err != nil {
 		return result, true, err
@@ -457,8 +460,14 @@ func (r *planGraphRuntime) selectStory(ctx context.Context) error {
 
 func (r *planGraphRuntime) admitReply(ctx context.Context) error {
 	s, rev, err := r.state(ctx)
-	if err != nil || s.SharedRevision == "" {
+	if err != nil {
 		return err
+	}
+	if s.SharedRevision == "" {
+		if r.story == "" && isPlanApprove(r.req.Trigger.Body) {
+			return r.approveWhole(ctx)
+		}
+		return nil
 	}
 	normalized := r.req.Trigger.Body
 	if r.req.Trigger.AuthorID == r.ownerID {
@@ -498,6 +507,9 @@ func (r *planGraphRuntime) admitReply(ctx context.Context) error {
 	if r.story != "" {
 		// The set, its promotion, new stories and the final approval are the parent's.
 		return nil
+	}
+	if isPlanApprove(r.req.Trigger.Body) {
+		return r.approveWhole(ctx)
 	}
 	if argument, ok := planSetPromotionArgument(r.req.Trigger.Body); ok {
 		return r.promoteSet(ctx, s, rev, argument)
@@ -648,13 +660,13 @@ func (r *planGraphRuntime) prepare(ctx context.Context, w *researchWorkflow, a A
 		return ResearchInvocation{}, err
 	}
 	upstream := []string{}
-	if r.stage != planSetStage {
+	if !planParentStage(r.stage) {
 		if upstream, err = s.UpstreamReferences(r.selected, r.stage); err != nil {
 			return ResearchInvocation{}, err
 		}
 	}
 	r.prepared = planPreparedBasis{attempt: a.NodeAttemptID, upstream: slices.Clone(upstream)}
-	if r.stage != planSetStage {
+	if !planParentStage(r.stage) {
 		if review, reviewErr := s.ReviewRevision(r.selected, r.stage); reviewErr == nil {
 			r.prepared.review = review
 		}
@@ -669,7 +681,10 @@ func (r *planGraphRuntime) prepare(ctx context.Context, w *researchWorkflow, a A
 		return ResearchInvocation{}, err
 	}
 	binding := planSetBinding(s)
-	if r.stage != planSetStage {
+	if r.stage == planWholeStage {
+		binding = planWholeBinding(s) + planOwnerRolesBinding(r.scope)
+	}
+	if !planParentStage(r.stage) {
 		binding = fmt.Sprintf("\nFactory-selected story: %s; stage: %s; factory-bound fields: stage, candidate, request identity, upstream references, shared-decision revision; draft.key: %s\n", r.selected, r.stage, r.selected)
 		binding += planOwnerRolesBinding(r.scope)
 		binding += planStorySizingBinding(s.StorySet, r.selected)
@@ -801,6 +816,9 @@ func (r *planGraphRuntime) effect(ctx context.Context, _ Options, a ActivityRequ
 	if node.Set != nil {
 		return r.setEffect(ctx, a, node)
 	}
+	if node.Whole != nil {
+		return r.wholeEffect(ctx, a, node)
+	}
 	if node.Request == nil {
 		return ActivityResult{}, errors.New("plan effect lacks a story request in the retained result")
 	}
@@ -858,6 +876,11 @@ func (r *planGraphRuntime) comment(ctx context.Context, _ Options, a ActivityReq
 	text += planQuestionLines(node.Questions)
 	if r.stage == planSetStage && kind == "review" {
 		if text, err = r.setReviewText(s, node, text); err != nil {
+			return ActivityResult{}, err
+		}
+	}
+	if r.stage == planWholeStage && kind == "review" {
+		if text, err = r.wholeReviewText(ctx, node, text); err != nil {
 			return ActivityResult{}, err
 		}
 	}

@@ -127,6 +127,10 @@ type Settings struct {
 	DeployBackupKeep    int    `yaml:"deploy_backup_keep"`
 	LogRetainDays       int    `yaml:"log_retain_days"`
 	ArchiveRetainDays   int    `yaml:"archive_retain_days"`
+	// PayloadRetainDays is how long after a closed, retired task's last run its
+	// heavy payloads (judge evidence, waiver evidence copies) are kept before
+	// the daily pass thins them to small summaries.
+	PayloadRetainDays int `yaml:"payload_retain_days"`
 	// MinFreeDiskGB holds run dispatch and check launches while free disk
 	// space is below this many GiB; 0 disables both guards.
 	MinFreeDiskGB int `yaml:"min_free_disk_gb"`
@@ -403,6 +407,7 @@ func Defaults() Config {
 			DeployBackupKeep:           DefaultDeployBackupKeep,
 			LogRetainDays:              DefaultLogRetainDays,
 			ArchiveRetainDays:          DefaultArchiveRetainDays,
+			PayloadRetainDays:          DefaultPayloadRetainDays,
 			MinFreeDiskGB:              DefaultMinFreeDiskGB,
 			LogLevel:                   DefaultLogLevel,
 			AttachmentMaxImageBytes:    DefaultAttachmentMaxImageBytes,
@@ -461,6 +466,7 @@ const (
 	DefaultDeployBackupKeep     = 5
 	DefaultLogRetainDays        = 30
 	DefaultArchiveRetainDays    = 30
+	DefaultPayloadRetainDays    = 30
 	DefaultMinFreeDiskGB        = 2
 	DefaultLogLevel             = "info"
 	DefaultAPIBase              = "https://api.github.com"

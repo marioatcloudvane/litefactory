@@ -89,7 +89,7 @@ outcomes; never edit code, run tests or commission fresh checks. Return the
 factory's complete reference-only structured terminal result, or already permitted
 live communication tools for submission contract 2; retain runner output for
 legacy contract 1; never invent a
-repository result file. Enumerate every frozen criterion and blocking/advisory review finding.
+repository result file. Enumerate every acceptance criterion and blocking/advisory review finding.
 Missing, stale or misattributed initial evidence remains unverified; failing
 checks remain failed. Process success alone does not establish acceptance.
 
@@ -103,7 +103,7 @@ outcomes; never edit code, run tests or commission fresh checks. Return the
 factory's complete reference-only structured terminal result, or already permitted
 live communication tools for submission contract 2; retain runner output for
 legacy contract 1. No shell, edits, capture, fresh checks or delegation; never invent a
-repository result file. Enumerate every frozen criterion and blocking/advisory review finding.
+repository result file. Enumerate every acceptance criterion and blocking/advisory review finding.
 Missing, stale or misattributed initial evidence remains unverified; failing
 checks remain failed. Process success alone does not establish acceptance.
 
@@ -153,15 +153,17 @@ For contract 2, submit contributions only: stage, authorized story selector,
 outcome and the stage's typed Plan/context, engineering or assessment fields.
 The factory supplies parent, run, generation, issue identity/revision, workflow,
 sequence and attempt. Never supply those envelope fields or forge credentials.
-The complete frozen issue bundle remains authoritative; no local story source,
-live edit or explanation may replace a selected revision.
+The supplied issue bundle is authoritative for this run: it carries each story as
+it stood in the tracker when the run started. No local story source or
+explanation may replace a selected revision.
 
 For contract 2's story checkpoint descriptor, submit contributions only: stage, authorized story selector,
 outcome and the stage's typed Plan/context, engineering or assessment fields.
 The factory supplies parent, run, generation, issue identity/revision, workflow,
 sequence and attempt. Never supply those envelope fields or forge credentials.
-The complete frozen issue bundle remains authoritative; no local story source,
-live edit or explanation may replace a selected revision.
+The supplied issue bundle is authoritative for this run: it carries each story as
+it stood in the tracker when the run started. No local story source or
+explanation may replace a selected revision.
 
 Use the factory-supplied absolute executable with `submission preflight`,
 `submission submit` or `submission receipt`, and its absolute `--descriptor`.
@@ -189,9 +191,10 @@ also supported. Preserve owner text and stable IDs on proven equivalence; leave
 uncertain semantics pending for Plan. A numeric-owner child comment exactly
 `Clarify AC-001: replacement text` establishes a clarification only when its
 admitted parent Plan run, child, generation and exact replacement match. Ordinary
-comments do not select a mode or bypass active-run/replan locks. New/replaced
-obligations get unused IDs; removed IDs remain retired. Semantic changes need the
-next approved scope and never alter an active frozen bundle or historical acceptance.
+comments do not select a mode or bypass active-run/replan locks. The tracker is
+the source of truth: after approval, an owner edit to an unfinished story reaches
+the next Implement run as edited, with criteria numbered by order (AC-001,
+AC-002, ...). Finished stories and historical acceptance keep their text.
 Recheck current issue bytes before publication and confirm resulting bytes;
 GET/PATCH/GET is not atomic protection against an unobservable intervening edit.
 Keep this dedicated non-obligation footer at the bottom:
@@ -234,7 +237,7 @@ including parent story for nested criteria/tasks, never numeric indexes or JSON
 Pointer. set recursively merges objects and replaces arrays; omission preserves.
 remove affects existing optional editable fields; add_item uses an unused identity;
 update_item preserves identity; remove_item retires it; reorder lists every current
-ID once. Retired IDs cannot return through array replacement. Frozen requirements
+ID once. Retired IDs cannot return through array replacement. Approved requirements
 and retained evidence/assessments cannot be patched. Validate the full final merge.
 Limits: 4 MiB input, depth 32, 256 operations. Preflight records no request/proof or
 revision; fix diagnostics before submitting. Projections are not full snapshots.

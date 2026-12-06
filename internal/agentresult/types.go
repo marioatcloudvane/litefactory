@@ -205,6 +205,7 @@ type Plan struct {
 	Stories      []PlanStory               `json:"stories,omitempty"`
 	StoryRequest *PlanStoryRequest         `json:"storyrequest,omitempty"`
 	StorySet     *PlanStorySet             `json:"storyset,omitempty"`
+	StoryPlan    *PlanStoryPlan            `json:"storyplan,omitempty"`
 }
 
 // PlanStory retains stable identity while draft detail is enriched.

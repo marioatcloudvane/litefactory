@@ -115,3 +115,33 @@ func TestReplanPreservesCompletedAndOldApprovedScope(t *testing.T) {
 		t.Fatalf("invalidation lost frozen input: %+v %v", old, err)
 	}
 }
+
+// An open story follows the tracker; a finished story keeps its text.
+func TestAdoptStoryRevisionSkipsFinishedStories(t *testing.T) {
+	db, s, rs := approvedFixture(t)
+	if err := db.ApproveManagedStories(t.Context(), s.TaskRef, 1, rs); err != nil {
+		t.Fatal(err)
+	}
+	done := rs[0].ManagedStory
+	done.State = "completed"
+	if err := db.CompareManagedStory(t.Context(), done, "frozen"); err != nil {
+		t.Fatal(err)
+	}
+	edit := func(r ApprovedStoryRevision) ApprovedStoryRevision {
+		r.Title, r.Body, r.Hash, r.FetchedAt = "Edited", "Edited body", "edited", time.Now().UTC()
+		return r
+	}
+	if err := db.AdoptStoryRevision(t.Context(), edit(rs[0])); err == nil {
+		t.Fatal("completed story reopened")
+	}
+	if err := db.AdoptStoryRevision(t.Context(), edit(rs[1])); err != nil {
+		t.Fatal(err)
+	}
+	got, err := db.ListApprovedStoryRevisions(t.Context(), s.TaskRef, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got[0].Body != "Exact body" || got[1].Body != "Edited body" || got[1].Hash != "edited" || got[1].BodyHash != "edited" {
+		t.Fatalf("adoption wrong: %+v", got)
+	}
+}

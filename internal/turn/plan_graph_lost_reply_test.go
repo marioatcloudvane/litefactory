@@ -552,7 +552,7 @@ func TestPlanFinishedLaunch_RetiredBeforeCaptureRestore(t *testing.T) {
 		"instructions differ": func(p *parkedPlanStory, t *testing.T, trigger int64) {
 			files := []byte(`{"plan.dot":"ZGlncmFwaCB7fQ=="}`)
 			sum := sha256.Sum256(files)
-			p.probe(t, `UPDATE research_launch_definitions SET files=?,files_digest=? WHERE trigger_id=?`, files, hex.EncodeToString(sum[:]), trigger)
+			p.probe(t, `UPDATE research_launch_definitions SET files=?,files_refs=NULL,files_digest=? WHERE trigger_id=?`, files, hex.EncodeToString(sum[:]), trigger)
 		},
 		"capture unrestorable": func(p *parkedPlanStory, t *testing.T, trigger int64) {
 			p.probe(t, `UPDATE research_launch_definitions SET files_digest='0000' WHERE trigger_id=?`, trigger)

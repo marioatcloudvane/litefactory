@@ -412,7 +412,7 @@ func TestStoryFeatureCompletesOnlyAfterAggregateAndAllStories(t *testing.T) {
 	ref, err := naming.ParseRef(f.session.TaskRef)
 	mustProgress(t, err)
 	input := harness.PromptInput{Mode: "implement", Ref: ref}
-	if err := prepareApprovedContext(t.Context(), f.opts, &input, runID); err != nil {
+	if _, err := prepareApprovedContext(t.Context(), f.opts, &input, runID); err != nil {
 		t.Fatalf("parent aggregate recovery was refused: %v", err)
 	}
 	if !input.ApprovedStories.ParentRecovery || input.ApprovedStories.EventDirectory != "" {

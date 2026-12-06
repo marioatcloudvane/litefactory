@@ -19,6 +19,7 @@ import (
 	"github.com/cloudvane/litefactory/internal/agent"
 	"github.com/cloudvane/litefactory/internal/github"
 	"github.com/cloudvane/litefactory/internal/redact"
+	"github.com/cloudvane/litefactory/internal/report"
 	"github.com/cloudvane/litefactory/internal/store"
 	"github.com/cloudvane/litefactory/internal/submission"
 )
@@ -110,7 +111,7 @@ func TestDeliveryWaitsForExactOwnerReview(t *testing.T) {
 			}
 			prepared, err := preparedDelivery(t.Context(), f.db, instance.ID)
 			mustProgress(t, err)
-			if !strings.Contains(string(intent.Candidate), prepared.Commit) {
+			if !strings.Contains(string(intent.Candidate), report.ShortCommit(prepared.Commit)) {
 				t.Fatal("review omitted prepared commit")
 			}
 			body := reply

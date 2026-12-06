@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/cloudvane/litefactory/internal/github"
-	"github.com/cloudvane/litefactory/internal/linear"
 	"github.com/cloudvane/litefactory/internal/redact"
 	"github.com/cloudvane/litefactory/internal/store"
 	"github.com/cloudvane/litefactory/internal/ticket"
@@ -239,7 +238,8 @@ func (b *TicketPlanBridge) CreateIssue(ctx context.Context, r github.Repo, t, bo
 	return compatibilityIssue(ctx, b.DB, s)
 }
 
-// UpdateIssue checks fresh content and verifies the update through readback.
+// UpdateIssue checks fresh content before the write and returns what the
+// tracker stored; it never reads the issue back (#1584).
 func (b *TicketPlanBridge) UpdateIssue(ctx context.Context, r github.Repo, n int, t, body redact.Body) (github.Issue, error) {
 	s, e := b.read(ctx, r, n)
 	if e != nil {
@@ -377,7 +377,8 @@ var _ PlanStoryForge = (*TicketPlanBridge)(nil)
 var _ StoryProgressForge = (*TicketPlanBridge)(nil)
 
 // UpdateIssueExpected retains the factory's original Plan revision check while
-// using the adapter revision for its fresh pre-dispatch check and readback.
+// using the adapter revision for its fresh pre-dispatch check. The returned
+// issue is what the tracker stored after the write.
 func (b *TicketPlanBridge) UpdateIssueExpected(ctx context.Context, r github.Repo, n int, expected string, title, body redact.Body) (github.Issue, error) {
 	s, err := b.read(ctx, r, n)
 	if err != nil {
@@ -438,13 +439,4 @@ func (b *TicketPlanBridge) ReadOpenIssues(ctx context.Context, repo github.Repo,
 	}
 	items, err := b.inventory(ctx, observed.Tickets, nil)
 	return items, observed.More, err
-}
-
-// PlanContentEquivalent uses the qualified observation: a routed bridge may
-// read a different provider from its default client. Legacy observations stay exact.
-func (*TicketPlanBridge) PlanContentEquivalent(expected string, observed github.Issue) bool {
-	if observed.QualifiedSnapshot != nil && observed.QualifiedSnapshot.Ref.Identity.Provider == ticket.Linear {
-		return linear.ContentEquivalent(expected, observed.Body)
-	}
-	return expected == observed.Body
 }

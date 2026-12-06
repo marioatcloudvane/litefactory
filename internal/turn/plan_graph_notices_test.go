@@ -260,8 +260,8 @@ func TestPlanNotices_EveryStopTerminalHasAnExplanation(t *testing.T) {
 			}
 		}
 	}
-	if loops != 4 {
-		t.Fatalf("%d out-of-passes edges checked, want the four stage loops", loops)
+	if loops != 5 {
+		t.Fatalf("%d out-of-passes edges checked, want the plan loop and the four stage loops", loops)
 	}
 	if _, ok := planStopText(definition.Profile, PlanFailureNode, "published"); ok {
 		t.Fatal("the failure comment path would be explained twice")

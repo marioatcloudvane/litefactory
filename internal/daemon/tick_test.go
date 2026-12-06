@@ -743,7 +743,6 @@ func TestABodyThatCommandsNothingStartsNothingAndPostsNothing(t *testing.T) {
 		{name: "empty", body: ""},
 		{name: "whitespace", body: "  \n\t "},
 		{name: "a command from a later milestone", body: "/status"},
-		{name: "a bare spike with no text", body: "/spike"},
 		{name: "a command that is not in the vocabulary", body: "/frobnicate"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -884,7 +883,7 @@ func TestRunlessCommandsReplyAndAdvanceTheWatermark(t *testing.T) {
 
 	f.forge.addComment(testIssue, 81, owner(), "/status")     // known, not yet supported
 	f.forge.addComment(testIssue, 82, owner(), "/frobnicate") // not in the vocabulary
-	f.forge.addComment(testIssue, 83, owner(), "/spike")      // no text
+	f.forge.addComment(testIssue, 83, owner(), "/validate")   // no text; other work commands run bare
 	f.forge.addComment(testIssue, 84, owner(), "  \n\t ")     // nothing in it
 
 	f.settle()
@@ -906,6 +905,27 @@ func TestRunlessCommandsReplyAndAdvanceTheWatermark(t *testing.T) {
 	}
 	if got := f.watermark(); got != 84 {
 		t.Errorf("watermark is %d, want 84", got)
+	}
+}
+
+// TestBareWorkCommandRuns: an owner work command needs no instruction text;
+// written bare it starts its mode with a default instruction and draws no
+// "needs something to work on" reply.
+func TestBareWorkCommandRuns(t *testing.T) {
+	f := newFixture(t)
+	f.plantCursor()
+	f.issue("Add a /health endpoint")
+	f.settle()
+
+	f.forge.addComment(testIssue, 90, owner(), "/research")
+	f.settle()
+
+	if got := f.turns.triggers(); !slices.Equal(got, []int64{90}) {
+		t.Fatalf("turn triggers %v, want [90]\nlogs:\n%s", got, f.logs)
+	}
+	command := f.turns.calls()[0].Command
+	if mode, ok := command.Mode(); !ok || mode != agent.ModeResearch || command.Text == "" {
+		t.Errorf("bare /research ran as %+v (mode %q), want Research with a default instruction", command, mode)
 	}
 }
 

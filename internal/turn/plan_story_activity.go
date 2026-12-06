@@ -331,7 +331,9 @@ func (h PlanStoryActivity) apply(ctx context.Context, a PlanStoryAuthority, r gr
 		if readErr != nil {
 			return receipt, readErr
 		}
-		if child.QualifiedSnapshot == nil || child.QualifiedSnapshot.Ref.Identity.Provider != ticket.Linear || child.ID != d.IssueID || child.Number != d.IssueNumber || child.State != github.StateOpen || child.Title != title || !h.planContentEquivalent(body, child) {
+		// The write landed when the story carries this request's marker; the
+		// tracker's stored text is the truth, never compared with ours (#1584).
+		if child.QualifiedSnapshot == nil || child.QualifiedSnapshot.Ref.Identity.Provider != ticket.Linear || child.ID != d.IssueID || child.Number != d.IssueNumber || child.State != github.StateOpen || !planStoryCarriesRequest(child, a, d.Key, r) {
 			return receipt, nil
 		}
 		parent, readErr := h.Forge.GetParentIssue(ctx, a.Repo, d.IssueNumber)
@@ -382,8 +384,8 @@ func (h PlanStoryActivity) apply(ctx context.Context, a PlanStoryAuthority, r gr
 			if found == nil {
 				return record("create", "uncertain", "unresolved create result; no blind recreation")
 			}
-			if found.State != github.StateOpen || found.Title != title || !h.planContentEquivalent(body, *found) {
-				return record("create", "conflict", "created story changed or closed during recovery")
+			if found.State != github.StateOpen {
+				return record("create", "conflict", "created story closed during recovery")
 			}
 			d.IssueID, d.IssueNumber = found.ID, found.Number
 		} else {
@@ -417,7 +419,7 @@ func (h PlanStoryActivity) apply(ctx context.Context, a PlanStoryAuthority, r gr
 		if attachIntent {
 			return record("attach", "uncertain", "attachment outcome or later detachment is ambiguous; verify the original request before reattachment")
 		}
-		if child.State != github.StateOpen || (!bound && (child.Title != title || !h.planContentEquivalent(body, child))) || (bound && PlanIssueRevision(child.Title, child.Body) != priorRevision) {
+		if child.State != github.StateOpen || (bound && PlanIssueRevision(child.Title, child.Body) != priorRevision) {
 			return record("attach", "conflict", "created issue was edited or closed")
 		}
 		if _, err = record("attach", "uncertain", "known creation retained before attachment"); err != nil {
@@ -426,7 +428,8 @@ func (h PlanStoryActivity) apply(ctx context.Context, a PlanStoryAuthority, r gr
 		if err = h.Forge.AddSubIssue(ctx, a.Repo, a.ParentNumber, d.IssueID); err != nil {
 			return remoteFailure("attach", err)
 		}
-		observedParent, parentErr = h.Forge.GetParentIssue(ctx, a.Repo, d.IssueNumber)
+		// The provider confirmed the attachment; no parent readback (#1584).
+		observedParent, parentErr = parent, nil
 	}
 	if parentErr != nil {
 		return remoteFailure("observe", parentErr)
@@ -454,13 +457,8 @@ func (h PlanStoryActivity) apply(ctx context.Context, a PlanStoryAuthority, r gr
 			if err = h.Forge.RetirePlanStory(ctx, a.Repo, a.ParentNumber, a.ParentID, d.IssueNumber, d.IssueID); err != nil {
 				return remoteFailure("retire", err)
 			}
-			child, getErr = h.Forge.GetIssue(ctx, a.Repo, d.IssueNumber)
-			if getErr != nil {
-				return remoteFailure("retire", getErr)
-			}
-			if child.ID != d.IssueID || child.State != "closed" || child.StateReason != "not_planned" || PlanIssueRevision(child.Title, child.Body) != r.ExpectedRevision {
-				return record("retire", "uncertain", "retirement readback did not confirm not-planned closure")
-			}
+			// The provider confirmed the not-planned closure; no readback (#1584).
+			child.State, child.StateReason = "closed", "not_planned"
 		}
 		d.Retired = true
 	} else {
@@ -472,32 +470,32 @@ func (h PlanStoryActivity) apply(ctx context.Context, a PlanStoryAuthority, r gr
 			}
 			return record("observe", "conflict", "story was closed")
 		}
-		if (r.Operation == "update" || bound) && (effectErr != nil || child.Title != title || !h.planContentEquivalent(body, child)) {
+		// The tracker is the source of truth (#1584): the stored revision equal to
+		// the recorded one is the only owner-edit check. The write sets the whole
+		// content, so a retry after an uncertain update re-sends it while the
+		// story is unchanged. After an unconfirmed write, a changed story counts
+		// as that write only when it holds exactly the bytes sent; anything else
+		// is held, since adopting an owner edit as the factory's baseline would
+		// let the next draft overwrite it. No Markdown is normalised here.
+		unconfirmed := effectErr == nil && PlanIssueRevision(child.Title, child.Body) != priorRevision && child.Title == title && child.Body == body
+		if (r.Operation == "update" || bound) && !unconfirmed {
 			if PlanIssueRevision(child.Title, child.Body) != priorRevision {
 				return record("update", "conflict", "owner edits conflict with expected content revision")
 			}
 			if _, err = record("update", "uncertain", "update intent retained; remote API has no atomic compare-and-swap"); err != nil {
 				return receipt, err
 			}
-			if _, err = h.updatePlanStoryContent(ctx, a.Repo, d.IssueNumber, priorRevision, safeTitle, safeBody); err != nil {
-				return remoteFailure("update", err)
+			updated, updateErr := h.updatePlanStoryContent(ctx, a.Repo, d.IssueNumber, priorRevision, safeTitle, safeBody)
+			if updateErr != nil {
+				return remoteFailure("update", updateErr)
 			}
-		}
-		child, getErr = h.Forge.GetIssue(ctx, a.Repo, d.IssueNumber)
-		if getErr != nil {
-			return remoteFailure("verify", getErr)
-		}
-		if child.ID != d.IssueID || child.State != github.StateOpen || child.Title != title || !h.planContentEquivalent(body, child) {
-			return record("verify", "uncertain", "remote concurrent edit or incomplete mutation; no atomic CAS guarantee")
+			if updated.ID != d.IssueID {
+				return record("update", "uncertain", "update receipt did not name the story")
+			}
+			// The issue the provider returned is what it stored: the new baseline.
+			child = updated
 		}
 		d.Revision = PlanIssueRevision(child.Title, child.Body)
-	}
-	verifiedParent, verifyErr := h.Forge.GetParentIssue(ctx, a.Repo, d.IssueNumber)
-	if verifyErr != nil {
-		return remoteFailure("verify", verifyErr)
-	}
-	if verifiedParent.ID != a.ParentID || verifiedParent.Number != a.ParentNumber {
-		return record("verify", "uncertain", "parent changed during mutation")
 	}
 	if r.Operation != "retire" && len(safeParts) > 0 {
 		bot := h.Bot
@@ -523,7 +521,7 @@ func (h PlanStoryActivity) apply(ctx context.Context, a PlanStoryAuthority, r gr
 			marker := planPartMarker(a, d.Key, r, i+1, len(safeParts))
 			posted := false
 			for _, c := range comments {
-				if strings.HasPrefix(c.Body, marker+"\n") && c.Body == part.String() && (bot == (ticket.Identity{}) || commentAuthorMatches(c, bot)) {
+				if strings.HasPrefix(c.Body, marker+"\n") && (bot == (ticket.Identity{}) || commentAuthorMatches(c, bot)) {
 					posted = true
 					break
 				}
@@ -547,8 +545,8 @@ func (h PlanStoryActivity) apply(ctx context.Context, a PlanStoryAuthority, r gr
 			if postErr != nil {
 				return remoteFailure(phase, postErr)
 			}
-			if postedReply.ID < 1 || postedReply.Body != part.String() || (bot != (ticket.Identity{}) && !commentAuthorMatches(postedReply, bot)) {
-				return record(phase, "uncertain", "part receipt did not confirm prepared bytes and bot identity")
+			if postedReply.ID < 1 || (bot != (ticket.Identity{}) && !commentAuthorMatches(postedReply, bot)) {
+				return record(phase, "uncertain", "part receipt did not confirm the comment and bot identity")
 			}
 
 		}
@@ -566,7 +564,7 @@ func (h PlanStoryActivity) completeReadback(ctx context.Context, a PlanStoryAuth
 	d.DraftJSON = string(draftRaw)
 	receipt.Revision = d.Revision
 	receipt.Outcome = "applied"
-	receipt.Detail = "confirmed by readback; GitHub provides no atomic content compare-and-swap"
+	receipt.Detail = "confirmed by the tracker; it provides no atomic content compare-and-swap"
 	effect := store.PlanStoryEffect{Parent: a.Parent, RequestID: r.RequestID, Phase: r.Operation, Outcome: "applied", IssueID: d.IssueID, IssueNumber: d.IssueNumber, Detail: receipt.Detail, Revision: d.Revision}
 	// The state is read fresh and saved with its revision check together with the
 	// draft, and re-read when a sibling story saved in between, so no revision is
@@ -629,11 +627,9 @@ func (h *PlanStoryActivity) updatePlanStoryContent(ctx context.Context, repo git
 	return h.Forge.UpdateIssue(ctx, repo, number, title, body)
 }
 
-func (h *PlanStoryActivity) planContentEquivalent(expected string, observed github.Issue) bool {
-	if comparer, ok := h.Forge.(interface {
-		PlanContentEquivalent(string, github.Issue) bool
-	}); ok {
-		return comparer.PlanContentEquivalent(expected, observed)
-	}
-	return expected == observed.Body
+// planStoryCarriesRequest reports whether the story issue carries this
+// request's factory markers: the request's write reached the tracker. Factory
+// markers survive the tracker's Markdown storage exactly; prose is not compared.
+func planStoryCarriesRequest(child github.Issue, a PlanStoryAuthority, key string, r graphexec.PlanStoryRequest) bool {
+	return strings.HasPrefix(child.Body, planStoryMarker(a, key)+"\n") && strings.Contains(child.Body, planRequestMarker(r))
 }

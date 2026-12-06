@@ -196,6 +196,14 @@ func (db *DB) RebasePlanStoryRevision(ctx context.Context, parent, key, expected
 	return nil
 }
 
+// HasPlanStoryEffectDetail reports whether any effect of the request recorded
+// a detail containing fragment.
+func (db *DB) HasPlanStoryEffectDetail(ctx context.Context, parent, request, fragment string) (bool, error) {
+	var found bool
+	err := db.sql.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM plan_story_effects WHERE parent=? AND request_id=? AND instr(detail, ?) > 0)`, parent, request, fragment).Scan(&found)
+	return found, err
+}
+
 // HasPlanStoryMutation distinguishes a retained mutation intent from failures
 // during preflight observation; recovery never interprets absence as execution.
 func (db *DB) HasPlanStoryMutation(ctx context.Context, parent, request, phase string) (bool, error) {
