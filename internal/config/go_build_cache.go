@@ -8,7 +8,8 @@ import (
 )
 
 // GoBuildCaches contains the exact data directories granted to build processes.
-// It describes routing, not ownership or permission to delete cache contents.
+// It describes routing; the daemon's low-disk guard is the only place that
+// cleans them (`go clean -cache`) before it holds runs.
 type GoBuildCaches struct {
 	Main, Reviewer string
 	factoryHome    string
