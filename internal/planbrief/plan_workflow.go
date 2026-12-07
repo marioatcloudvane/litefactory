@@ -732,7 +732,7 @@ func (s *PlanState) OpenAssembledReview(scope ContentScope) (string, error) {
 // plan set as it stands now, or arrives while no final review is waiting.
 var ErrPlanAssembledStale = errors.New("stale or ambiguous assembled Plan approval")
 
-// ApproveAssembled binds authenticated parent approval to the exact displayed set.
+// ApproveAssembled binds authenticated parent approval to the plan set it names.
 func (s *PlanState) ApproveAssembled(ownerID, actorID, replyID int64, body string, scope ContentScope) error {
 	if ownerID < 1 || actorID != ownerID || replyID < 1 || slices.Contains(s.ConsumedReplies, replyID) {
 		return errors.New("invalid assembled Plan owner evidence")
@@ -741,7 +741,11 @@ func (s *PlanState) ApproveAssembled(ownerID, actorID, replyID int64, body strin
 		return err
 	}
 	ref := s.PlanSetRevision()
-	exact := strings.TrimSpace(commandtext.Normalize(body)) == "/approve-plan-set "+ref
+	// The first line names the revision; anything after it is ignored. A bare
+	// command is bound to the waiting review before it reaches here.
+	line, _ := PlanCommandLine(body)
+	fields := strings.Fields(line)
+	exact := len(fields) >= 2 && fields[0] == "/approve-plan-set" && fields[1] == ref
 	// An identical repeat of a recorded approval whose save is not confirmed
 	// (for example, its push failed) is a repeat: it only consumes the reply,
 	// so the turn reaches the save again.

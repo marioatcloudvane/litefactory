@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/cloudvane/litefactory/internal/planbrief"
 	"github.com/cloudvane/litefactory/internal/store"
@@ -83,19 +84,20 @@ func legacyStoryCriteria(body string) (ids, executionRequired []string, err erro
 	return ids, executionRequired, nil
 }
 
-// projectStoryAcceptance preserves legacy projection while typed decisions use
-// the immutable criterion IDs retained for their exact approved revision.
+// projectStoryAcceptance preserves legacy projection while typed decisions tick
+// the criteria the live tracker body lists. A criterion the tracker no longer
+// lists is a warning, never a failure: the tracker text is the truth.
 func projectStoryAcceptance(ctx context.Context, db *store.DB, decision store.AcceptanceDecision, live string, checked map[string]bool) (string, error) {
 	contract, err := db.GetGenerationContract(ctx, decision.Parent, decision.Generation)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return "", err
 	}
-	ids, err := storyCriterionIDs(ctx, db, decision.Parent, decision.Generation, decision.Story, decision.Revision, decision.FrozenBody)
-	if err != nil {
-		return "", err
-	}
 	if contract.ContentVersion == 2 {
-		return planbrief.ProjectTypedAcceptance(decision.FrozenBody, live, ids, checked)
+		projected, missing := planbrief.ProjectTypedAcceptance(live, checked)
+		if len(missing) > 0 {
+			slog.WarnContext(ctx, "acceptance criteria not found in the live story body", "task", decision.Parent, "story", decision.Story, "criteria", missing)
+		}
+		return projected, nil
 	}
 	return planbrief.ProjectAcceptance(decision.FrozenBody, live, checked)
 }

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
+	"slices"
 	"strings"
 
 	"github.com/cloudvane/litefactory/internal/agent"
@@ -44,25 +46,23 @@ func retainAcceptance(ctx context.Context, db *store.DB, a store.ValidationAsses
 		if err != nil {
 			return err
 		}
-		if len(names) != len(result.Criteria) {
-			return fmt.Errorf("acceptance enumeration mismatch")
-		}
-		expected := make(map[string]bool, len(names))
-		for _, name := range names {
-			expected[name] = true
-		}
-		for _, finding := range result.Criteria {
-			if !expected[finding.Name] {
-				return fmt.Errorf("acceptance criterion identity mismatch")
-			}
-			delete(expected, finding.Name)
-		}
-		if len(expected) != 0 {
-			return fmt.Errorf("acceptance criterion coverage mismatch")
-		}
+		// A finding for an unknown criterion is dropped and a criterion without
+		// a finding stays unverified; both are warnings, never a stuck turn.
 		f := store.AcceptanceFindings{}
+		reported := map[string]bool{}
 		for _, c := range result.Criteria {
+			if !slices.Contains(names, c.Name) || reported[c.Name] {
+				slog.WarnContext(ctx, "acceptance finding ignored: unknown or repeated criterion", "task", a.Parent, "story", result.Key, "criterion", c.Name)
+				continue
+			}
+			reported[c.Name] = true
 			f.Criteria = append(f.Criteria, store.AcceptanceFinding{Name: c.Name, Status: c.Status, Classification: c.Classification, Evidence: c.Evidence})
+		}
+		for _, name := range names {
+			if !reported[name] {
+				slog.WarnContext(ctx, "acceptance criterion has no finding; left unverified", "task", a.Parent, "story", result.Key, "criterion", name)
+				f.Criteria = append(f.Criteria, store.AcceptanceFinding{Name: name, Status: "unverified", Classification: "blocking", Evidence: "Validate reported no finding for this criterion."})
+			}
 		}
 		for _, c := range result.Reviews {
 			f.Reviews = append(f.Reviews, store.AcceptanceFinding{Name: c.Name, Status: c.Status, Classification: c.Classification, Evidence: c.Evidence})
