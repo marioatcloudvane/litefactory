@@ -374,7 +374,7 @@ func (d *Daemon) granteeMode(ctx context.Context, t *task, triggerID int64, comm
 		return agent.ModeValidate, nil
 	}
 	if featureErr == nil && feature.State != "planning" && command.Name == "" && !turn.ManagedReplan(command) {
-		discussion, err := turn.ValidateDiscussionOpen(ctx, d.db, t.session.ID)
+		discussion, err := turn.ValidateCommentOpen(ctx, d.db, t.session.ID)
 		if err != nil {
 			return "", err
 		}

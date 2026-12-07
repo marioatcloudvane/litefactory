@@ -60,7 +60,7 @@ func (c *containerTickets) CreateIssue(ctx context.Context, repo github.Repo, ti
 // container (team/project) differs from the code repository (acme/api).
 func linearOwnerFixture(t *testing.T) (*ownerFixture, *containerTickets) {
 	t.Helper()
-	return linearTickets(storyOwnerFixture(t))
+	return linearTickets(newOwnerFixture(t))
 }
 
 func linearTickets(o *ownerFixture) (*ownerFixture, *containerTickets) {
@@ -109,42 +109,6 @@ func TestValidateCloseOfLinearStoriesUsesTheTicketContainer(t *testing.T) {
 	}
 	onlyContainer(t, tickets, "SetStoryState", "team/project")
 	onlyContainer(t, tickets, "CloseDeliveredParent", "team/project")
-}
-
-// #932 c2: the report refresh ticks story criteria at the ticket container.
-func TestValidateStoryTickOfLinearStoryUsesTheTicketContainer(t *testing.T) {
-	o, tickets := linearOwnerFixture(t)
-	o.toOwner()
-	want := strings.Replace(storyBody, "- [ ] AC-001", "- [x] AC-001", 1)
-	if got := o.storyBody(); got != want {
-		t.Fatalf("AC-001 ticked:\n%s", got)
-	}
-	onlyContainer(t, tickets, "GetIssue", "team/project")
-	onlyContainer(t, tickets, "UpdateIssue", "team/project")
-}
-
-// #932 c2: follow-up issue listing and creation use the ticket container.
-func TestValidateFollowupIssueOfLinearTaskUsesTheTicketContainer(t *testing.T) {
-	o, tickets := linearTickets(newOwnerFixture(t))
-	o.mixed()
-	o.say(o.command(ValidateCheckCommand, "story-002:AC-002", "pass", "-- ok"))
-	o.say(o.command(ValidateFindingCommand, "story-002:code", "issue", "story"))
-	if e := o.effect(store.EffectIssue, "story-002:code"); e.State != store.EffectSucceeded || len(o.forge.issueCreates) != 1 {
-		t.Fatalf("issue effect %+v created %d", e, len(o.forge.issueCreates))
-	}
-	onlyContainer(t, tickets, "ListFollowupIssues", "team/project")
-	onlyContainer(t, tickets, "CreateIssue", "team/project")
-	if len(o.forge.labelCalls) != 0 {
-		t.Fatalf("a Linear follow-up is not labelled: %v", o.forge.labelCalls)
-	}
-	// #1278 C6: a Linear bug follow-up is created as today, with no label call.
-	b, _ := linearTickets(newOwnerFixture(t))
-	b.mixed()
-	b.say(b.command(ValidateCheckCommand, "story-002:AC-002", "pass", "-- ok"))
-	b.say(b.command(ValidateFindingCommand, "story-002:code", "issue", "bug"))
-	if e := b.effect(store.EffectIssue, "story-002:code"); e.State != store.EffectSucceeded || len(b.forge.issueCreates) != 1 || len(b.forge.labelCalls) != 0 {
-		t.Fatalf("issue effect %+v created %d labels %v", e, len(b.forge.issueCreates), b.forge.labelCalls)
-	}
 }
 
 // #932: a target without a task ref keeps the code repository.

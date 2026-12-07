@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"github.com/cloudvane/litefactory/internal/teamsource/teamsourcetest"
-	"io"
 	"net/http"
 	"strings"
 	"sync"
@@ -78,17 +77,10 @@ func (shipTickReviewers) Run(_ context.Context, req turn.ValidateReviewRequest) 
 	var stories []agentresult.AssessmentStory
 	for _, s := range req.Stories {
 		a := agentresult.AssessmentStory{Story: s.Key, SnapshotID: req.SnapshotID, Criteria: []agent.ContributionFinding{}, Reviews: []agent.ContributionFinding{}}
-		switch req.Role {
-		case agent.ReviewRoleAcceptance:
-			for _, c := range s.Criteria {
-				a.Criteria = append(a.Criteria, finding(c, "blocking"))
-			}
-			a.Reviews = append(a.Reviews, finding("plan", "advisory"))
-		case agent.ReviewRoleCode:
-			a.Reviews = append(a.Reviews, finding("code", "advisory"))
-		case agent.ReviewRoleArchitecture:
-			a.Reviews = append(a.Reviews, finding("architecture", "advisory"))
+		for _, c := range s.Criteria {
+			a.Criteria = append(a.Criteria, finding(c, "blocking"))
 		}
+		a.Reviews = append(a.Reviews, finding("code", "advisory"))
 		stories = append(stories, a)
 	}
 	return &agentresult.Result{Outcome: "completed", Comment: "Reviewed " + req.Role + ".", Payload: agentresult.Payload{Validate: &agentresult.Validate{Stories: stories}}}, nil
@@ -237,12 +229,6 @@ func TestValidateShipCommentContinuesTheWaitingInstanceThroughTheTick(t *testing
 				},
 			}
 			flow := turn.ValidateFlowBindings{
-				Worktree:   func() (*git.Worktree, error) { return nil, io.ErrClosedPipe },
-				Session:    func() (string, error) { return ".aiteam/validate-session", nil },
-				KeepChange: func(context.Context, string) (string, error) { return "", io.ErrClosedPipe },
-				Scope: func(context.Context, store.GraphNodeAttempt) (agentresult.Context, error) {
-					return agentresult.Context{SchemaVersion: agentresult.SchemaVersion, Mode: "validate", WorkflowVersion: store.WorkflowSeparated}, nil
-				},
 				Stories: func(context.Context, turn.Options, turn.ActivityRequest) ([]turn.ValidateStory, error) {
 					return []turn.ValidateStory{{Key: story.Key, Title: "Health", Revision: strings.Repeat("ab", 32), Criteria: []string{"AC-001"}}}, nil
 				},
@@ -292,9 +278,9 @@ func TestValidateShipCommentContinuesTheWaitingInstanceThroughTheTick(t *testing
 		t.Fatal("the report has a revision")
 	}
 
-	// The owner ships the current revision.
+	// The owner replies with the plain word: no revision, no reason.
 	const shipComment = 900_000
-	f.forge.addComment(testIssue, shipComment, owner(), turn.ValidateShipCommand+" "+state.Revision+" -- All good")
+	f.forge.addComment(testIssue, shipComment, owner(), "ship")
 	f.settle()
 
 	if len(requests) != 2 || requests[1].Trigger.CommentID != shipComment {

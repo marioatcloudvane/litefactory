@@ -669,7 +669,7 @@ var ErrUnknownCategory = errors.New("standards: unknown category")
 func roleCategories(snap Snapshot, role string) []RoleCategory {
 	counts := map[string]int{}
 	for _, item := range snap.Standards {
-		if slices.Contains(item.AppliesTo, role) {
+		if AppliesToRole(item.AppliesTo, role) {
 			counts[item.CategoryID]++
 		}
 	}

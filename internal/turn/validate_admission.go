@@ -10,7 +10,6 @@ import (
 
 	"github.com/cloudvane/litefactory/internal/agent"
 	"github.com/cloudvane/litefactory/internal/agentresult"
-	"github.com/cloudvane/litefactory/internal/config"
 	"github.com/cloudvane/litefactory/internal/git"
 	"github.com/cloudvane/litefactory/internal/graphexec"
 	"github.com/cloudvane/litefactory/internal/report"
@@ -35,24 +34,6 @@ type ValidateRuntime struct {
 	Bind func(ctx context.Context, opts Options, req Request, entry store.ValidateEntry) (ValidateSuiteBindings, ValidateFlowBindings, error)
 	// Head overrides the integration-branch head read; nil reads the remote.
 	Head func(ctx context.Context, opts Options, session store.Session) (string, error)
-	// Permissions resolves the operator's validate-repair grant, the only
-	// write grant a Validate node can receive. Nil refuses the repair node.
-	Permissions func(agent.Kind, string) (RolePermissions, error)
-}
-
-// validateRepairGrant replaces the read-only validate profile of a write node
-// with the operator's validate-repair grant, the way a Bug node receives its
-// role's grant. A missing grant refuses the node instead of widening the run.
-func validateRepairGrant(resolve func(agent.Kind, string) (RolePermissions, error), req Request) (Request, error) {
-	if resolve == nil {
-		return req, fmt.Errorf("missing %s permission profile", config.ValidateRepairProfile)
-	}
-	permissions, err := resolve(req.Agent, config.ValidateRepairProfile)
-	if err != nil {
-		return req, err
-	}
-	req.Tools, req.CodexSandbox, req.ToolProfile = permissions.Tools, permissions.Sandbox, config.ValidateRepairProfile
-	return req, nil
 }
 
 // IntegrationHead reads the full commit the parent's integration branch is at on
@@ -297,7 +278,7 @@ func (rt *validateRuntimeState) admit(ctx context.Context) (Result, error) {
 			return rt.result, err
 		}
 		if inst.Status != store.GraphRunning {
-			return rt.refuse(ctx, fmt.Sprintf("The Validate run on commit %s stopped before it finished. Comment `%s` to start a fresh run; the old control reply is not replayed.", shortSHA(entry.Commit), ValidateStartCommand))
+			return rt.refuse(ctx, fmt.Sprintf("The Validate run on commit %s stopped before it finished. Comment `%s` to start a fresh run; the old control reply is not replayed.", report.ShortCommit(entry.Commit), ValidateStartCommand))
 		}
 		rt.entry = entry
 		return rt.launch(ctx, graphNow(opts))
@@ -421,7 +402,7 @@ func (rt *validateRuntimeState) admit(ctx context.Context) (Result, error) {
 			if superseded {
 				return rt.launch(ctx, now)
 			}
-			text := fmt.Sprintf("Validate was not started. A Validate run on commit %s is still going. Wait for it to finish, then comment `%s` to request a new run on the current integration head.", shortSHA(e.Commit), ValidateStartCommand)
+			text := fmt.Sprintf("Validate was not started. A Validate run on commit %s is still going. Wait for it to finish, then comment `%s` to request a new run on the current integration head.", report.ShortCommit(e.Commit), ValidateStartCommand)
 			if err := opts.DB.RefuseValidateEntry(ctx, rt.entry.ID, text, now); err != nil {
 				return rt.result, err
 			}
@@ -600,7 +581,7 @@ func (rt *validateRuntimeState) launch(ctx context.Context, now time.Time) (Resu
 // gets a pointer to the report and starts nothing. (A replay of the very start
 // that admitted the entry never gets here: it goes on with its instance.)
 func (rt *validateRuntimeState) alreadyStarted(ctx context.Context, entry store.ValidateEntry) (Result, error) {
-	text := fmt.Sprintf("Validate has already been started for commit %s. No second run was started.", shortSHA(entry.Commit))
+	text := fmt.Sprintf("Validate has already been started for commit %s. No second run was started.", report.ShortCommit(entry.Commit))
 	if report, err := rt.opts.DB.GetValidateReport(ctx, entry.InstanceID); err == nil && report.CommentID > 0 {
 		_, url, linkErr := reportSourceLinks(ctx, rt.opts.SubIssueCreator, rt.result.Ref, rt.result.Ref.Issue, report.CommentID)
 		if linkErr != nil {
@@ -613,13 +594,6 @@ func (rt *validateRuntimeState) alreadyStarted(ctx context.Context, entry store.
 		text += " Its report will appear on this issue."
 	}
 	return rt.refuse(ctx, text)
-}
-
-func shortSHA(s string) string {
-	if len(s) > 12 {
-		return s[:12]
-	}
-	return s
 }
 
 // continueOwner hands an owner control comment to the running Validate
@@ -666,7 +640,9 @@ func (rt *validateRuntimeState) continueOwner(ctx context.Context) (Result, erro
 		return rt.result, err
 	}
 	if definition.Profile.Digest != pin.Digest {
-		return rt.result, errors.New("retained validate graph does not match the waiting instance; the owner reply cannot continue it")
+		// The report was written by an earlier Validate flow. A fresh
+		// /validate ends it and runs the current flow on the same commit.
+		return rt.refuse(ctx, fmt.Sprintf("This Validate report comes from an earlier version of Validate and cannot take commands any more. Comment `%s` to test commit %s again with the current Validate; nothing was recorded.", ValidateStartCommand, report.ShortCommit(entry.Commit)))
 	}
 	topology, err := graphexec.SemanticDigest(definition.Profile)
 	if err != nil {
@@ -706,10 +682,11 @@ func (rt *validateRuntimeState) heldPlainComment(ctx context.Context) (bool, err
 	return wait.State == "claimed" && wait.ReplyID == rt.req.Trigger.CommentID, nil
 }
 
-// ValidateDiscussionOpen says a plain owner comment on this session belongs to
-// its waiting Validate report: the latest Validate instance runs, rests at its
-// owner wait and has a reporter (so its pinned graph answers comments).
-func ValidateDiscussionOpen(ctx context.Context, db *store.DB, sessionID int64) (bool, error) {
+// ValidateCommentOpen says a plain owner comment on this session belongs to
+// its waiting Validate report: the latest Validate instance runs and rests at
+// its owner wait. The word "ship" ships the report; any other plain comment is
+// a question the answer step answers.
+func ValidateCommentOpen(ctx context.Context, db *store.DB, sessionID int64) (bool, error) {
 	instance, err := db.LatestWorkflowInstance(ctx, sessionID, string(agent.ModeValidate))
 	if errors.Is(err, store.ErrNotFound) {
 		return false, nil
@@ -721,11 +698,7 @@ func ValidateDiscussionOpen(ctx context.Context, db *store.DB, sessionID int64) 
 	if errors.Is(err, store.ErrNotFound) {
 		return false, nil
 	}
-	if err != nil || wait.State != "waiting" {
-		return false, err
-	}
-	rows, err := db.ListValidateReporter(ctx, instance.ID)
-	return err == nil && len(rows) > 0, err
+	return err == nil && wait.State == "waiting", err
 }
 
 // refuseNoValidateWait supplies recovery without admitting the refused control
@@ -751,7 +724,7 @@ func (rt *validateRuntimeState) refuseNoValidateWait(ctx context.Context, instan
 				return rt.result, err
 			}
 			if finished {
-				handback = fmt.Sprintf(" If main has moved since commit %s, comment `/implement <text>` on this issue: Implement brings main into the feature branch, and Validate then runs on the new head. To revalidate commit %s as it is, comment `%s`.", shortSHA(entry.Commit), shortSHA(entry.Commit), ValidateStartCommand)
+				handback = fmt.Sprintf(" If main has moved since commit %s, comment `/implement <text>` on this issue: Implement brings main into the feature branch, and Validate then runs on the new head. To revalidate commit %s as it is, comment `%s`.", report.ShortCommit(entry.Commit), report.ShortCommit(entry.Commit), ValidateStartCommand)
 			}
 		}
 	}
@@ -829,21 +802,13 @@ func (rt *validateRuntimeState) execute(ctx context.Context, definition *teamsou
 		return rt.result, err
 	}
 	policy := ValidateWorkflowPolicy()
-	policy.WriteGrant = func(req Request) (Request, error) {
-		return validateRepairGrant(rt.opts.Validate.Permissions, req)
-	}
-	policy.RegisterEffects = func(specs *graphexec.Registry, activities *ActivityRegistry, profile *graphexec.Profile, scope func(context.Context, store.GraphNodeAttempt) (agentresult.Context, error), _ func() (string, string, error), _ WorkflowEnv) error {
+	policy.RegisterEffects = func(specs *graphexec.Registry, activities *ActivityRegistry, profile *graphexec.Profile, _ func(context.Context, store.GraphNodeAttempt) (agentresult.Context, error), _ func() (string, string, error), _ WorkflowEnv) error {
 		suite, flow, err := rt.opts.Validate.Bind(ctx, rt.opts, rt.req, rt.entry)
 		if err != nil {
 			return err
 		}
 		suite.StackProfile = definition.StackProfile
 		flow.Profile = profile
-		if flow.Scope == nil {
-			// A repair result is judged in the same trusted scope the shared
-			// workflow gave its attempt.
-			flow.Scope = scope
-		}
 		if err := RegisterValidateSuiteActivity(specs, activities, suite); err != nil {
 			return err
 		}

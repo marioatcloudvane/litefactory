@@ -182,7 +182,7 @@ func (b Book) categories(categories []string) ([]string, error) {
 func filterStandards(snap Snapshot, role string, categories []string) []Standard {
 	out := []Standard{}
 	for _, s := range snap.Standards {
-		if (role == "" || slices.Contains(s.AppliesTo, role)) && (len(categories) == 0 || slices.Contains(categories, s.CategoryID)) {
+		if (role == "" || AppliesToRole(s.AppliesTo, role)) && (len(categories) == 0 || slices.Contains(categories, s.CategoryID)) {
 			out = append(out, s)
 		}
 	}

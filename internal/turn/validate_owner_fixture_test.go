@@ -222,17 +222,6 @@ func (f *ownerForge) UpdateIssue(_ context.Context, _ github.Repo, n int, title,
 }
 
 // commentsOn returns the comments posted on one issue.
-func (f *ownerForge) commentsOn(issue int) []github.Comment {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	var out []github.Comment
-	for _, c := range f.comments {
-		if f.commentIssue[c.ID] == issue {
-			out = append(out, c)
-		}
-	}
-	return out
-}
 
 func (f *ownerForge) CloseDeliveredParent(_ context.Context, _ github.Repo, n int, _ int64) error {
 	f.mu.Lock()
@@ -439,15 +428,6 @@ func (o *ownerFixture) notice() string {
 	return r.Notice
 }
 
-func (o *ownerFixture) effect(kind, target string) store.ValidateEffect {
-	o.t.Helper()
-	e, err := o.db.GetValidateEffect(o.t.Context(), o.instance.ID, kind, target)
-	if err != nil {
-		o.t.Fatalf("no %s effect for %s: %v", kind, target, err)
-	}
-	return e
-}
-
 func (o *ownerFixture) command(name string, args ...string) string {
 	return strings.TrimSpace(name + " " + o.state().Revision + " " + strings.Join(args, " "))
 }
@@ -457,8 +437,8 @@ func (o *ownerFixture) command(name string, args ...string) string {
 func (o *ownerFixture) readyToPush() {
 	o.t.Helper()
 	o.toOwner()
-	if st := o.state(); !st.Ready {
-		o.t.Fatalf("expected a ready run: %v", st.Open)
+	if st := o.state(); !st.Green {
+		o.t.Fatalf("expected a green run: %v", st.Open)
 	}
 }
 

@@ -15,7 +15,6 @@ import (
 	"github.com/cloudvane/litefactory/internal/agent"
 	"github.com/cloudvane/litefactory/internal/bugchecks"
 	"github.com/cloudvane/litefactory/internal/config"
-	"github.com/cloudvane/litefactory/internal/coverage"
 	"github.com/cloudvane/litefactory/internal/git"
 	"github.com/cloudvane/litefactory/internal/graphexec"
 	"github.com/cloudvane/litefactory/internal/store"
@@ -23,11 +22,10 @@ import (
 
 // ValidateSuiteAuthority is factory-only context: the exact commit to test.
 type ValidateSuiteAuthority struct {
-	Commit            string
-	RequestID         int64
-	Policy            string
-	Lineage           string
-	AssessmentVersion int
+	Commit    string
+	RequestID int64
+	Policy    string
+	Lineage   string
 }
 
 // ValidateSuiteBind supplies the commit from factory state, never from agent text.
@@ -64,9 +62,8 @@ type ValidateSuiteBindings struct {
 	// Run overrides the configured check sandbox; nil uses it.
 	Run ValidateSuiteRunner
 	// Stopped overrides the process-stopped probe; nil uses bugchecks.ProcessStopped.
-	Stopped  func(ctx context.Context, identity string) (bool, error)
-	Coverage *ValidateCoverageBindings
-	Now      func() time.Time
+	Stopped func(ctx context.Context, identity string) (bool, error)
+	Now     func() time.Time
 }
 
 // RegisterValidateSuiteActivity registers the suite activity in both registries.
@@ -86,17 +83,14 @@ type ValidateSuiteActivity struct{ b ValidateSuiteBindings }
 
 // validateSuiteOutput is the one stable result later steps read.
 type validateSuiteOutput struct {
-	Assessment       *coverage.Manifest `json:"assessment,omitempty"`
-	AssessmentID     string             `json:"assessment_id,omitempty"`
-	AssessmentDigest string             `json:"assessment_digest,omitempty"`
-	RunID            int64              `json:"run_id,omitempty"`
-	Key              string             `json:"key,omitempty"`
-	Outcome          string             `json:"outcome"`
-	Commit           string             `json:"commit"`
-	RecipeDigest     string             `json:"recipe_digest,omitempty"`
-	TreeBefore       string             `json:"tree_before,omitempty"`
-	TreeAfter        string             `json:"tree_after,omitempty"`
-	Reason           string             `json:"reason,omitempty"`
+	RunID        int64  `json:"run_id,omitempty"`
+	Key          string `json:"key,omitempty"`
+	Outcome      string `json:"outcome"`
+	Commit       string `json:"commit"`
+	RecipeDigest string `json:"recipe_digest,omitempty"`
+	TreeBefore   string `json:"tree_before,omitempty"`
+	TreeAfter    string `json:"tree_after,omitempty"`
+	Reason       string `json:"reason,omitempty"`
 }
 
 func suiteOutput(run store.SuiteRun) validateSuiteOutput {
@@ -149,9 +143,6 @@ func (h ValidateSuiteActivity) execute(ctx context.Context, opts Options, req Ac
 	}
 	if !isFullSHA(auth.Commit) {
 		return ActivityResult{}, errors.New("validate suite needs the full commit SHA")
-	}
-	if auth.AssessmentVersion == 1 {
-		return h.executeCoverage(ctx, opts, req, auth, locked)
 	}
 	if auth.Policy != "full" {
 		if done, ok, err := h.finished(ctx, req.InstanceID, auth.Commit); err != nil || ok {
@@ -208,15 +199,6 @@ func suiteResult(outcome string, out validateSuiteOutput) (ActivityResult, error
 	data, err := json.Marshal(out)
 	if err != nil {
 		return ActivityResult{}, err
-	}
-	if len(data) > validateSuiteOutputMaxBytes && out.AssessmentID != "" {
-		// The full manifest is retained as validation evidence under
-		// AssessmentID and AssessmentDigest; readers reload and verify it from
-		// there, so the inline copy is dropped rather than any fact.
-		out.Assessment = nil
-		if data, err = json.Marshal(out); err != nil {
-			return ActivityResult{}, err
-		}
 	}
 	if len(data) > validateSuiteOutputMaxBytes {
 		return ActivityResult{}, fmt.Errorf("suite result of %d bytes exceeds the %d-byte saved-output bound", len(data), validateSuiteOutputMaxBytes)

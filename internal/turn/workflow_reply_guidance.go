@@ -141,38 +141,10 @@ func (r *Reporter) observedDecisionURL(ctx context.Context, ref naming.Ref, id i
 	return "", nil
 }
 
-// currentValidateReportURL checks the report's current evidence and displayed
-// head. Completed results have no pending decision display to authorize.
-func (r *Reporter) currentValidateReportURL(ctx context.Context, ref naming.Ref, sessionID int64, saved store.ValidateReport, st ValidateState) (string, error) {
-	if saved.InstanceID != st.InstanceID || saved.Revision != st.Revision || saved.CommentID == 0 || saved.Digest == "" || r.validateHead == nil {
-		return "", nil
-	}
-	session, err := r.db.GetSession(ctx, sessionID)
-	if err != nil {
-		return "", err
-	}
-	head, err := r.validateHead(ctx, session)
-	if err != nil {
-		return "", err
-	}
-	if effectDone(st.Effects.Close) || st.Reimplementing {
-		expected := st.deliveryCommit()
-		if effectDone(st.Effects.Close) {
-			expected = st.Effects.Close.Commit
-		}
-		if head == "" || head != expected {
-			return "", nil
-		}
-		return r.observedDecisionURL(ctx, ref, saved.CommentID)
-	}
-	display, err := r.db.LatestOwnerDecisionDisplay(ctx, ref.String(), ValidateShipCommand)
-	if errors.Is(err, store.ErrNotFound) {
-		return "", nil
-	}
-	if err != nil {
-		return "", err
-	}
-	if display.Revision != saved.Revision || display.InstanceID != st.InstanceID || display.PublicationID != saved.CommentID || display.TestedCommit != st.Commit || display.DeliveryCommit != head {
+// currentValidateReportURL links the one Validate report comment when it shows
+// the current records.
+func (r *Reporter) currentValidateReportURL(ctx context.Context, ref naming.Ref, _ int64, saved store.ValidateReport, st ValidateState) (string, error) {
+	if saved.InstanceID != st.InstanceID || saved.Revision != st.Revision || saved.CommentID == 0 || saved.Digest == "" {
 		return "", nil
 	}
 	return r.observedDecisionURL(ctx, ref, saved.CommentID)

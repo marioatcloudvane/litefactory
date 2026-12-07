@@ -651,11 +651,7 @@ func Open(ctx context.Context, s Setup) (*Daemon, Startup, error) {
 	// from the daemon's own pool, which exists only once the daemon is built
 	// below, so the slots are bound to it then.
 	validateSlots := &runSlots{}
-	factoryBugs, err := newValidateFactoryBugs(s, sharedRedactor)
-	if err != nil {
-		return nil, Startup{}, errors.Join(err, lock.Close())
-	}
-	validateRuntime, err := turn.NewValidateRuntime(ctx, turnOpts, turn.ValidateRuntimeConfig{Code: codeDelivery, Tickets: ticketWorkflow, OwnerID: identities.OwnerUserID, Slots: validateSlots, Permissions: rolePermissions(s.Config.ToolProfiles), FactoryBugs: factoryBugs})
+	validateRuntime, err := turn.NewValidateRuntime(ctx, turnOpts, turn.ValidateRuntimeConfig{Code: codeDelivery, Tickets: ticketWorkflow, OwnerID: identities.OwnerUserID, Slots: validateSlots})
 	if err != nil {
 		return nil, Startup{}, errors.Join(err, lock.Close())
 	}

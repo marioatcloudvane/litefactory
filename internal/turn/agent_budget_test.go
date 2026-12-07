@@ -111,21 +111,3 @@ func TestAgentBudgetShutdownIsNotATimeout(t *testing.T) {
 		t.Fatalf("timeout recorded: %v", terr)
 	}
 }
-
-// AC-004: Validate settles a failed or timed-out attempt as the declared failed
-// outcome, and leaves a factory shutdown an error.
-func TestValidateAfterAgentFailureSettlesFailedButNotShutdown(t *testing.T) {
-	out, err := validateAfterAgentFailure(t.Context(), Options{}, ActivityRequest{}, ActivityResult{Diagnostic: "timed out"}, ErrAgentTimedOut)
-	if err != nil || out.Outcome != "failed" || out.Diagnostic != "timed out" {
-		t.Fatalf("%+v %v", out, err)
-	}
-	out, err = validateAfterAgentFailure(t.Context(), Options{}, ActivityRequest{}, ActivityResult{}, errors.New("boom"))
-	if err != nil || out.Outcome != "failed" || out.Diagnostic == "" {
-		t.Fatalf("%+v %v", out, err)
-	}
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	if _, err = validateAfterAgentFailure(ctx, Options{}, ActivityRequest{}, ActivityResult{}, context.Canceled); err == nil {
-		t.Fatal("a shutdown was settled as a failed outcome")
-	}
-}

@@ -209,15 +209,12 @@ func TestCriticalSectionsAreSingleAcquisitions(t *testing.T) {
 		// Validate pins the integration head: one fetch and one read, in one
 		// acquisition.
 		"IntegrationHead": {},
-		// Coverage comparison pins the configured target before opening its scratch.
-		"validateHost.pinComparisonBase": {},
 		// Read the displayed local branch under the clone gate without fetching.
 		"ValidatePublicationHead": {},
 		// Validate's host bindings: the task worktree is created or reused,
-		// a kept repair is committed, the tested commit is pushed and a story
+		// the tested commit is pushed and a story
 		// branch is fetched and fast-forwarded to it, each in one acquisition.
 		"validateHost.checkoutTaskWorktree": {},
-		"validateHost.keepChange":           {},
 		"validateHost.publish":              {},
 		"validateHost.advanceStory":         {},
 	}
@@ -235,7 +232,7 @@ func TestCriticalSectionsAreSingleAcquisitions(t *testing.T) {
 		// proposal is being applied (CR-B-003): see WriteResolvedFiles below.
 		"syncBase": {"prepareClone"},
 		"syncTask": {"prepareClone"},
-		"Commit":   {"commitAndPush", "validateHost.keepChange"},
+		"Commit":   {"commitAndPush"},
 		// WriteResolvedFiles, StageResolvedFiles and CompleteMerge are US-12's
 		// three new git.Worktree mutators. They run as prepareClone's fourth
 		// step, in place of syncBase (which this turn shape never calls),

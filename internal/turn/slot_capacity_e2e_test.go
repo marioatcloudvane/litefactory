@@ -135,16 +135,7 @@ func TestSlotCapacityWorkflowWaitsAndResumesWithoutReplay(t *testing.T) {
 		}
 		return rows
 	}
-	repairs := func() []store.RepairRound {
-		t.Helper()
-		rows, err := f.db.ListRepairRounds(t.Context(), f.instance.ID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return rows
-	}
 	before := attempts()
-	beforeRepairs := repairs()
 	suiteRuns := len(f.suiteCommands)
 	busy, ok, err := pool.acquire(2)
 	if err != nil || !ok {
@@ -155,72 +146,25 @@ func TestSlotCapacityWorkflowWaitsAndResumesWithoutReplay(t *testing.T) {
 		if !res.Deferred || res.AttemptID != 0 || f.currentNode() != "review" {
 			t.Fatalf("busy step %+v", res)
 		}
-		if !reflect.DeepEqual(before, attempts()) || !reflect.DeepEqual(beforeRepairs, repairs()) {
-			t.Fatal("capacity-only wait changed attempts or repair allowances")
+		if !reflect.DeepEqual(before, attempts()) {
+			t.Fatal("capacity-only wait changed attempts")
 		}
 	}
 	busy()
-	// Exactly one child fits alongside its executing parent. Its accepted result
-	// is retained before this dispatch yields the remaining nested work.
+	// The one reviewer fits alongside its executing parent and finishes in
+	// the same attempt.
 	first := step()
-	if !first.Deferred || first.AttemptID == 0 || f.currentNode() != "review" {
-		t.Fatalf("partial step %+v", first)
+	if first.Deferred || first.AttemptID == 0 || first.Activity.Outcome != "done" {
+		t.Fatalf("review step %+v", first)
 	}
-	if got := strings.Join(f.reviewers.roles(), ","); got != "acceptance" {
-		t.Fatalf("first starts %q", got)
+	if got := strings.Join(f.reviewers.roles(), ","); got != "reviewer" {
+		t.Fatalf("started %q", got)
 	}
-	rows := f.reviewRows()
-	if rows["acceptance"].State != store.ReviewAccepted {
-		t.Fatalf("acceptance not retained: %+v", rows)
+	if len(attempts()) != len(before)+1 {
+		t.Fatalf("attempt count %d want %d", len(attempts()), len(before)+1)
 	}
-	// The attempt and exact pending dispatch survive together even if the
-	// outer driver never reaches its separate park after this return.
-	owed, err := f.db.LatestGraphDispatch(t.Context(), f.instance.ID)
-	if err != nil || owed.Status != "pending" || owed.Node != "review" || owed.LaunchID != admitted.LaunchID || owed.Attempts != 0 {
-		t.Fatalf("yield lost its atomic continuation: %+v err=%v", owed, err)
-	}
-	afterPartial := attempts()
-	if len(afterPartial) != len(before)+1 {
-		t.Fatalf("partial attempt count %d want %d", len(afterPartial), len(before)+1)
-	}
-	// A code review completed before a reply was retained. Startup recovery must
-	// recover that result and run only the architecture reviewer still missing.
-	codeAttempt := validateReviewAttempt(f.instance.ID, "code", f.base)
-	if _, _, err := f.db.BeginValidateReview(t.Context(), store.ValidateReview{InstanceID: f.instance.ID, Role: "code", Commit: f.base, Attempt: codeAttempt, StartedAt: f.clock}); err != nil {
-		t.Fatal(err)
-	}
-	f.reviewers.retained[codeAttempt] = goodReview(ValidateReviewRequest{Role: "code", Stories: f.stories, SnapshotID: validateSnapshotID(f.base)})
-	if _, err := f.db.ReconcileWorkflowGraphs(t.Context(), "validate", f.clock.Add(time.Second)); err != nil {
-		t.Fatal(err)
-	}
-	// Rebuild the review handler to model a new runtime over retained records.
-	f.registry.handlers[graphexec.ValidateReviewAction] = ValidateReviewActivity{b: f.b}
-	busy, ok, err = pool.acquire(2)
-	if err != nil || !ok {
-		t.Fatal("cannot reoccupy fixture pool")
-	}
-	resumedBusy := step()
-	if !resumedBusy.Deferred || !reflect.DeepEqual(afterPartial, attempts()) {
-		t.Fatal("resume bypassed admission or consumed an attempt")
-	}
-	busy()
-	completed := step()
-	if completed.Deferred || completed.Activity.Outcome != "done" || completed.AttemptID != first.AttemptID {
-		t.Fatalf("resume %+v; original attempt %d", completed, first.AttemptID)
-	}
-	if got := strings.Join(f.reviewers.roles(), ","); got != "acceptance,architecture" {
-		t.Fatalf("replayed completed work: %s", got)
-	}
-	if len(attempts()) != len(afterPartial) || !reflect.DeepEqual(beforeRepairs, repairs()) {
-		t.Fatal("yield consumed attempts or repair allowances")
-	}
-	for role, row := range f.reviewRows() {
-		if row.State != store.ReviewAccepted {
-			t.Fatalf("%s state %s", role, row.State)
-		}
-	}
-	if len(f.reviewers.recovered) == 0 || f.reviewers.recovered[0] != codeAttempt {
-		t.Fatalf("lost reply not recovered: %v", f.reviewers.recovered)
+	if row := f.reviewRows()["reviewer"]; row.State != store.ReviewAccepted {
+		t.Fatalf("reviewer not retained: %+v", row)
 	}
 	f.runToEnd()
 	if f.final() != "assessed" || len(f.suiteCommands) != suiteRuns {

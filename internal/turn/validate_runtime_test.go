@@ -159,8 +159,8 @@ func TestValidateProductionRuntimeRunsTheGraphToTheOwnerWait(t *testing.T) {
 			t.Errorf("the %s reviewer's answer was recorded: %+v", role, reviews)
 		}
 	}
-	if len(reviewers.calls) != 3 || slots.took != 3 || slots.free != 3 {
-		t.Fatalf("three reviewers ran, each in its own run slot: calls=%d took=%d free=%d", len(reviewers.calls), slots.took, slots.free)
+	if len(reviewers.calls) != 1 || slots.took != 1 || slots.free != 3 {
+		t.Fatalf("one reviewer ran in its own run slot: calls=%d took=%d free=%d", len(reviewers.calls), slots.took, slots.free)
 	}
 	for _, call := range reviewers.calls {
 		if call.Delivery == nil || !strings.HasPrefix(call.Delivery.MainRole, "validate-") {

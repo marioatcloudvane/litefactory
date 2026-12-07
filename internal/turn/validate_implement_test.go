@@ -137,9 +137,8 @@ func TestValidateImplementReopensTheStoriesWithBlockingFindings(t *testing.T) {
 	if !st.Reimplement || st.Reimplementing {
 		t.Fatalf("the packaged graph declares the step and nothing is handed back yet: %+v", st)
 	}
-	report := f.forge.bodies("**Validate report**")
-	if len(report) != 1 || !strings.Contains(report[0].Body, ValidateImplementCommand+" "+st.Revision) {
-		t.Fatalf("the report offers /validate-implement with the revision:\n%s", report[0].Body)
+	if report := f.reportText(); !strings.Contains(report, "`"+ValidateImplementCommand+"`") {
+		t.Fatalf("the report offers /validate-implement:\n%s", report)
 	}
 	nodes := f.say(f.command(ValidateImplementCommand))
 	if !strings.HasSuffix(joinNodes(nodes), "owner_resolve>owner_implement>reimplementing") {
@@ -188,11 +187,11 @@ func TestValidateImplementReopensTheStoriesWithBlockingFindings(t *testing.T) {
 		t.Fatalf("the scheduled start is an /implement command: %+v", c)
 	}
 	after := f.state()
-	if !after.Reimplementing || !strings.Contains(after.NextStep(nil), "sent back to Implement") {
-		t.Fatalf("the report says the findings went back: %q", after.NextStep(nil))
+	if !after.Reimplementing {
+		t.Fatal("the run did not record the handback")
 	}
-	body := f.forge.bodies("**Validate report**")[0].Body
-	if !strings.Contains(body, "Sent back to Implement:") || !strings.Contains(body, "Reopened story-002, story-003.") {
+	body := f.reportText()
+	if !strings.Contains(body, "went back to Implement") || !strings.Contains(body, "Reopened story-002, story-003.") {
 		t.Fatalf("the report shows the handback:\n%s", body)
 	}
 }
@@ -260,8 +259,8 @@ func TestValidateImplementLeavesAStoryWhoseBranchCannotMove(t *testing.T) {
 	}
 }
 
-// C3: a reply from someone other than the owner, a stale revision, a moved
-// head and a run without blocking findings are refused with a notice, and
+// C3: a reply from someone other than the owner, a bare command on a run
+// without findings and a repeated handback are refused with a notice, and
 // neither the ledger nor the schedules change.
 func TestValidateImplementRefusalsChangeNothing(t *testing.T) {
 	cases := map[string]struct {
@@ -272,9 +271,7 @@ func TestValidateImplementRefusalsChangeNothing(t *testing.T) {
 		want   string
 	}{
 		"not the owner":      {author: ownerTestID + 5, want: "Only the owner"},
-		"a stale revision":   {body: func(*implementBackFixture) string { return ValidateImplementCommand + " 000000000000" }, want: "current report revision"},
-		"a moved head":       {move: true, want: "branch head is now"},
-		"no blocking":        {clean: true, want: "Implement has nothing to repair"},
+		"no blocking":        {clean: true, want: "Implement has nothing to fix"},
 		"already handed off": {want: "already sent back"},
 	}
 	for name, c := range cases {
@@ -330,21 +327,17 @@ func TestValidateImplementRefusalsChangeNothing(t *testing.T) {
 // The command is parsed exactly.
 func TestParseValidateImplementCommand(t *testing.T) {
 	c, err := ParseValidateCommand("/validate-implement 0123456789ab")
-	if err != nil || c.Name != ValidateImplementCommand || c.Revision != "0123456789ab" {
+	if err != nil || c.Name != ValidateImplementCommand || c.Guidance != "" {
 		t.Fatalf("%+v %v", c, err)
 	}
-	if c.Guidance != "" {
-		t.Fatalf("no guidance without ` -- `: %+v", c)
-	}
-	c, err = ParseValidateCommand("/validate-implement 0123456789ab -- keep the tooltips, no legend")
+	c, err = ParseValidateCommand("/validate-implement -- keep the tooltips, no legend")
 	if err != nil || c.Name != ValidateImplementCommand || c.Guidance != "keep the tooltips, no legend" {
 		t.Fatalf("guidance: %+v %v", c, err)
 	}
-	// Text after the command tokens is guidance, not a reason to refuse.
-	if c, err = ParseValidateCommand("/validate-implement 0123456789ab story-002 first"); err != nil || c.Guidance != "story-002 first" {
+	if c, err = ParseValidateCommand("/validate-implement story-002 first"); err != nil || c.Guidance != "story-002 first" {
 		t.Fatalf("trailing guidance: %+v %v", c, err)
 	}
-	if ParseCommand("/validate-implement 0123456789ab").Kind != KindValidateControl {
+	if ParseCommand("/validate-implement").Kind != KindValidateControl {
 		t.Fatal("the daemon routes it to the Validate run")
 	}
 }
@@ -512,9 +505,6 @@ func newSuiteHandbackFixture(t *testing.T, mergeOf func(o *ownerFixture, root, k
 		return res, nil
 	}
 	f.suiteExit = func(string) int { return 1 }
-	f.agent = func(int, *flowFixture) (agentresult.ValidateRepair, ActivityResult) {
-		return handbackReport("the sum is wrong"), ActivityResult{}
-	}
 	f.toOwner()
 	st := f.state()
 	if targets := st.implementTargets(); st.Handback == nil || len(st.Handback.Failures) == 0 || len(targets) != 1 || len(targets[0].Findings) != 0 {
@@ -530,8 +520,8 @@ func newSuiteHandbackFixture(t *testing.T, mergeOf func(o *ownerFixture, root, k
 func TestValidateImplementAcceptsAHandedBackFailedSuite(t *testing.T) {
 	f := newSuiteHandbackFixture(t, func(_ *ownerFixture, root, _ string) string { return root })
 	st := f.state()
-	if next := st.implementLine(); !strings.Contains(next, ValidateImplementCommand+" "+st.Revision) {
-		t.Fatalf("the failed-suite Next line names /validate-implement: %q", next)
+	if next := f.reportText(); !strings.Contains(next, "`"+ValidateImplementCommand+"`") {
+		t.Fatalf("the failed-suite Next line names /validate-implement:\n%s", next)
 	}
 	before := f.rows()
 	const guidance = "skip the node tests when node is missing"
@@ -546,7 +536,7 @@ func TestValidateImplementAcceptsAHandedBackFailedSuite(t *testing.T) {
 	if row.State != store.ImplementWaiting || row.Generation != 1 || row.Branch != "lf/story-003" {
 		t.Fatalf("the last assessed story is reopened on the same generation and branch: %+v", row)
 	}
-	for _, w := range []string{"The full suite still fails on commit", "command: full-one", "objective: Change Total so it returns 10.", guidance} {
+	for _, w := range []string{"The test suite fails on commit", "command: full-one", "FAIL: TestTotal", guidance} {
 		if !strings.Contains(row.Guidance, w) {
 			t.Errorf("guidance lacks %q:\n%s", w, row.Guidance)
 		}
@@ -558,29 +548,5 @@ func TestValidateImplementAcceptsAHandedBackFailedSuite(t *testing.T) {
 	}
 	if strings.Join(f.advanced, ",") != "lf/story-003@"+st.Commit || f.schedules() != 1 {
 		t.Fatalf("one move and one Implement start: %v %d", f.advanced, f.schedules())
-	}
-}
-
-// #974 BUG-974-6: a failing location in a file that an earlier story's merge
-// changed reopens that story only.
-func TestValidateImplementFailedSuiteReopensTheStoryThatChangedTheFailingFile(t *testing.T) {
-	f := newSuiteHandbackFixture(t, func(o *ownerFixture, root, key string) string {
-		if key == "story-001" {
-			return o.base // adds app/app.go, the failing location
-		}
-		return root
-	})
-	st := f.state()
-	f.say(f.command(ValidateImplementCommand))
-	if row := f.row("story-001"); row.State != store.ImplementWaiting || !strings.Contains(row.Guidance, "The full suite still fails on commit") {
-		t.Fatalf("story-001 is reopened with the suite failure: %+v", row)
-	}
-	for _, key := range []string{"story-002", "story-003"} {
-		if row := f.row(key); row.State != store.ImplementMerged {
-			t.Fatalf("%s stays merged: %+v", key, row)
-		}
-	}
-	if strings.Join(f.advanced, ",") != "lf/story-001@"+st.Commit || f.schedules() != 1 {
-		t.Fatalf("only story-001 is moved: %v %d", f.advanced, f.schedules())
 	}
 }

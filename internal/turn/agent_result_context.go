@@ -15,7 +15,6 @@ import (
 )
 
 func cloneResultContext(c agentresult.Context) agentresult.Context {
-	c.Report = c.Report.Clone()
 	c.PlanScope.Roles = slices.Clone(c.PlanScope.Roles)
 	c.PlanScope.IssueRefs = slices.Clone(c.PlanScope.IssueRefs)
 	c.PlanGraph = c.PlanGraph.Clone()

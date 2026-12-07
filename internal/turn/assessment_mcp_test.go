@@ -46,7 +46,7 @@ func TestManagedPreparationAssessmentMCPResult(t *testing.T) {
 	}
 	c, err := runtime.service.resolve(t.Context())
 	mustProgress(t, err)
-	if c.RequireAggregate || c.WriteAccess || c.RepairRole || len(c.Stories) != 0 || runtime.service.prepareAggregate != nil || runtime.service.validateCompletion != nil {
+	if c.RequireAggregate || c.WriteAccess || len(c.Stories) != 0 || runtime.service.prepareAggregate != nil || runtime.service.validateCompletion != nil {
 		t.Fatalf("assessment gained engineering effects: %+v", c)
 	}
 	submitted, err := runtime.service.Submit(t.Context(), "assessment-result", resultCreate("implement"))

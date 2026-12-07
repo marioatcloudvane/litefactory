@@ -12,7 +12,6 @@ import (
 	"github.com/cloudvane/litefactory/internal/agentresult"
 	"github.com/cloudvane/litefactory/internal/bugchecks"
 	"github.com/cloudvane/litefactory/internal/config"
-	"github.com/cloudvane/litefactory/internal/git"
 	"github.com/cloudvane/litefactory/internal/github"
 	"github.com/cloudvane/litefactory/internal/redact"
 	"github.com/cloudvane/litefactory/internal/report"
@@ -34,9 +33,8 @@ type adoptFlow struct {
 	interrupt string
 	cancel    context.CancelFunc
 	// failOnce, when set, names a command that exits 1 the first time it runs;
-	// it passes on every later run, as a flaky test does. That run's repair
-	// budget is recorded as spent, so no repair agent starts and the run goes
-	// on to its review, outcome and owner wait.
+	// it passes on every later run, as a flaky test does. The run goes on to
+	// its review, outcome and owner wait.
 	failOnce string
 }
 
@@ -81,29 +79,11 @@ func newAdoptFlow(t *testing.T) *adoptFlow {
 					a.failOnce = ""
 					code = 1
 					res.Exit, res.Outcome = &code, "failed"
-					for range 2 {
-						round, err := v.f.db.BeginRepairRound(ctx, store.RepairRound{InstanceID: run.InstanceID, SuiteRunID: run.ID, PreCommit: run.Commit, StartedAt: time.Now()})
-						mustProgress(t, err)
-						mustProgress(t, v.f.db.FinishRepairRound(ctx, round.ID, store.RepairFinish{State: store.RepairBlocked, Reason: "no repair in this fixture", At: time.Now()}))
-					}
 				}
 				return res
 			},
 		}
 		flow := ValidateFlowBindings{
-			Worktree: func() (*git.Worktree, error) {
-				if rounds, err := v.f.db.ListRepairRounds(context.Background(), entry.InstanceID); err == nil && len(rounds) > 0 {
-					return &git.Worktree{}, nil // only opened; a spent budget never touches it
-				}
-				return nil, io.ErrClosedPipe
-			},
-			Session: func() (string, error) { return flowSessionDir, nil },
-			KeepChange: func(context.Context, string) (string, error) {
-				return "", io.ErrClosedPipe
-			},
-			Scope: func(context.Context, store.GraphNodeAttempt) (agentresult.Context, error) {
-				return agentresult.Context{SchemaVersion: agentresult.SchemaVersion, Mode: "validate", WorkflowVersion: store.WorkflowSeparated}, nil
-			},
 			Stories:   func(context.Context, Options, ActivityRequest) ([]ValidateStory, error) { return a.stories(), nil },
 			Repo:      a.suiteRepo,
 			Reviewers: a.reviewers,
@@ -188,7 +168,7 @@ func TestValidateManualStartRunsSuiteReviewAndOutcomeToTheOwnerWait(t *testing.T
 	}
 	got := a.reached(t)
 	t.Logf("reached: %+v", got)
-	if got.Wait != "waiting" || got.Instances != 1 || got.FullCommands != 3 || got.Reviewers != 3 || got.Outcome == "" || got.Commit != validateHeadA {
+	if got.Wait != "waiting" || got.Instances != 1 || got.FullCommands != 3 || got.Reviewers != 1 || got.Outcome == "" || got.Commit != validateHeadA {
 		t.Fatalf("a manual start ends at the owner wait with the suite, reviews and outcome done once: %+v", got)
 	}
 }
@@ -256,7 +236,7 @@ func TestValidateRestartAfterAdmissionLosesNoStartAndMakesNoSecondRun(t *testing
 	if out, err := a.manual(t, 6001); err != nil {
 		t.Fatalf("%+v %v", out, err)
 	}
-	if got := a.reached(t); got.Entries != 1 || got.Instances != 1 || got.Wait != "waiting" || got.FullCommands != 3 || got.Reviewers != 3 {
+	if got := a.reached(t); got.Entries != 1 || got.Instances != 1 || got.Wait != "waiting" || got.FullCommands != 3 || got.Reviewers != 1 {
 		t.Fatalf("exactly one run, nothing lost: %+v", got)
 	}
 }
@@ -294,7 +274,7 @@ func TestValidateRestartMidSuiteNeedsOneOwnerStartAndNeverTwoLiveRuns(t *testing
 		t.Fatalf("the earlier waiting run is cancelled: %+v %v", prior, err)
 	}
 	got := a.reached(t)
-	if got.Entries != 1 || got.Instances != 1 || got.Wait != "waiting" || got.Outcome == "" || got.Reviewers != 6 || got.FullCommands != 5 {
+	if got.Entries != 1 || got.Instances != 1 || got.Wait != "waiting" || got.Outcome == "" || got.Reviewers != 2 || got.FullCommands != 5 {
 		t.Fatalf("one entry, finished through the owner wait: %+v", got)
 	}
 	live := 0
