@@ -83,6 +83,8 @@ type PlanStorySetEntry struct {
 // … in order. The owner approves it once; the factory then creates the stories.
 type PlanStoryPlan struct {
 	Stories []planbrief.PlanDraft `json:"stories"`
+	// TestPlan is the optional parent section of the plan's test plan.
+	TestPlan *planbrief.PlanTestPlan `json:"test_plan,omitempty"`
 }
 
 // PlanGraphBinding holds factory values resolved afresh at preflight and submit.
@@ -276,6 +278,9 @@ func validatePlanStoryRequest(r *PlanStoryRequest, ctx Context, d *Diagnostics) 
 	for _, fault := range full.Faults() {
 		add(d, base+"."+fault.Field, "story_request", "valid story request for the factory-bound stage", "refused", fault.Message+".")
 	}
+	if len(r.Draft.Tests) > 0 {
+		add(d, base+".draft.tests", "test_plan", "no test entries on a staged story draft", "test entries present", "Remove tests: only a whole plan in storyplan carries a test plan.")
+	}
 	if r.Draft.Key != b.Story {
 		add(d, base+".draft.key", "binding", fmt.Sprintf("factory-selected story %q", b.Story), "different story", fmt.Sprintf("Set draft.key to %q: the factory selects the story and the agent cannot change it.", b.Story))
 	}
@@ -335,6 +340,9 @@ const planWholeStage = graphexec.PlanWholeCondition
 // renders to an issue, so the factory can create it after the owner approves.
 func validatePlanStoryPlan(plan *PlanStoryPlan, ctx Context, d *Diagnostics) {
 	base := "$.result.payload.plan.storyplan.stories"
+	for _, fault := range planbrief.ValidatePlanTests(plan.Stories, plan.TestPlan) {
+		add(d, "$.result.payload.plan.storyplan."+fault.Path, "test_plan", "a valid test plan", "invalid test plan", fault.Message)
+	}
 	if err := planbrief.ValidatePlanWhole(plan.Stories, ctx.PlanScope); err != nil {
 		for _, fault := range splitErrors(err) {
 			add(d, base, "plan", "a valid whole plan", "invalid plan", fault.Error()+".")

@@ -16,10 +16,12 @@ Use stable explicit criterion IDs: `AC-` followed by at least three digits
 - `proof_method`: how it will be proven, briefly. Automatic: which test, in a few
   words. By the owner: start with `Owner check:` and say what they do. Then
   `Covers: O-…`.
-Most criteria are (Manual): the Validate reviewer judges them by reading, or the
-owner checks them. At most one per story is (Auto), the end-to-end test of its
-main path. About five to seven criteria per story at most, usually fewer; finer
-detail belongs in the tasks. A markdown-only story gets no language-test proof:
+Every criterion a planned test proves is (Auto) and its proof method names how
+(integration, e2e or Playwright); in the one plan, the test manager's test-plan
+entries (`TP-…`) cover it. The rest stay (Manual): the Validate reviewer judges
+them by reading, or the owner checks them. Never plan unit tests as proof. About
+five to seven criteria per story at most, usually fewer; finer detail belongs in
+the tasks. A markdown-only story gets no language-test proof:
 its proofs are a text review or a structural check (plan-evidence Work kinds).
 Example: `You can export a project as one file. (Auto)` — `End-to-end test
 exports a fixture project and compares the file. Covers: O-01`.
@@ -29,7 +31,7 @@ reading the delivered work or by the owner, never by the story worker. An owner
 check names only the owner's action and the visible result ("Connect Claude, ask
 what needs attention, see the waiting items with links"), never test
 infrastructure, fixtures or code inspection. Anything a machine can prove goes
-into the (Auto) criterion or a task's tests. A story never needs live external
+into an (Auto) criterion or a task's tests. A story never needs live external
 access (a real hosted client, a test endpoint, owner credentials) to be built;
 such a check is an owner (Manual) criterion.
 
@@ -75,8 +77,8 @@ The examples are guidance, with no numeric task-count or criterion-length rules.
 - **L — migration across several components:** show dependency order and
   observable transition, compatibility, retirement and recovery proof, with
   tasks that preserve those obligations. Omit unrelated checks and duplicate
-  criteria; size does not increase the permitted number of Auto criteria or
-  justify dropping outcome coverage.
+  criteria; size does not change which criteria are (Auto) or justify
+  dropping outcome coverage.
 
 ## Size beside each story in the final review
 In the existing assembled final-review comment, put each story's retained `size`

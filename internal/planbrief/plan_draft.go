@@ -24,6 +24,7 @@ type PlanDraft struct {
 	Architecture *PlanArchitecture `json:"architecture,omitempty"`
 	Criteria     []PlanCriterion   `json:"criteria,omitempty"`
 	Tasks        []TaskContent     `json:"tasks,omitempty"`
+	Tests        []PlanTestEntry   `json:"tests,omitempty"`
 	Dependencies DependencyContent `json:"dependencies"`
 	Frontend     bool              `json:"frontend"`
 	Design       []string          `json:"design,omitempty"`

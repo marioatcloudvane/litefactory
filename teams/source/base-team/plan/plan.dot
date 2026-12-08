@@ -1,6 +1,9 @@
 // Plan shapes a scope into ONE plan the owner approves once: the plan stage
 // proposes every story complete (user story, technical approach, acceptance
-// criteria) and publishes it on the parent. A plain owner comment revises it;
+// criteria); the test manager then adds the test plan (a parent section and
+// each story's planned tests), and the factory takes only those test fields
+// into the plan agent's stories and publishes the plan on the parent. A plain
+// owner comment reruns both agents and revises it;
 // a bare `/approve` approves it, and the factory then creates one sub-issue per
 // story for Implement. No story stage runs for such a plan.
 //
@@ -35,14 +38,17 @@ digraph plan {
  select_acceptance [lf_action="lf_if", lf_outcomes="true,false", lf_field="response", lf_condition="acceptance"];
 
  // ---- One plan: all stories, one owner approval -----------------------------
+ // plan_draft and plan_review read the stories from lf_source and only the test
+ // fields (each story's tests and the parent test_plan) from lf_tests.
  plan_loop     [lf_action="lf_loop", lf_outcomes="true,false", lf_field="response", lf_condition="plan"];
  plan_agent    [lf_action="lf_agent", lf_outcomes="success,failed", lf_agent_markdown="plan", lf_standards="plan", lf_skills="plan-whole"];
  plan_question [lf_action="lf_if", lf_outcomes="true,false", lf_field="response", lf_condition="ask", lf_source="plan_agent"];
  plan_answer   [lf_action="lf_if", lf_outcomes="true,false", lf_field="response", lf_condition="answer", lf_source="plan_agent"];
  plan_reply    [lf_action="lf_comment", lf_outcomes="published", lf_kind="final", lf_source="plan_agent"];
- plan_draft    [lf_action="lf_plan_story", lf_source="plan_agent", lf_outcomes="applied,conflict,failed,uncertain"];
+ plan_test     [lf_action="lf_agent", lf_outcomes="success,failed", lf_agent_markdown="plan-test", lf_standards="plan-test", lf_skills="plan-test"];
+ plan_draft    [lf_action="lf_plan_story", lf_source="plan_agent", lf_tests="plan_test", lf_outcomes="applied,conflict,failed,uncertain"];
  plan_ask      [lf_action="lf_ask", lf_outcomes="published", lf_kind="question", lf_source="plan_agent"];
- plan_review   [lf_action="lf_ask", lf_outcomes="published", lf_kind="review", lf_source="plan_agent"];
+ plan_review   [lf_action="lf_ask", lf_outcomes="published", lf_kind="review", lf_source="plan_agent", lf_tests="plan_test"];
 
  // ---- Stage 1: story set ---------------------------------------------------
  set_loop     [lf_action="lf_loop", lf_outcomes="true,false", lf_field="response", lf_condition="set"];
@@ -119,12 +125,14 @@ digraph plan {
  plan_question -> plan_ask      [lf_on="true"];       // needs an answer
  plan_question -> plan_answer   [lf_on="false"];
  plan_answer   -> plan_reply    [lf_on="true"];       // discussion answer only
- plan_answer   -> plan_draft    [lf_on="false"];      // has a plan; record it
+ plan_answer   -> plan_test     [lf_on="false"];      // has a plan; add the test plan
+ plan_test     -> plan_draft    [lf_on="success"];    // merge the tests; record it
  plan_draft    -> plan_review   [lf_on="applied"];
  plan_ask      -> waiting       [lf_on="published"];
  plan_reply    -> waiting       [lf_on="published"];
  plan_review   -> waiting       [lf_on="published"];
  plan_agent    -> failed        [lf_on="failed"];
+ plan_test     -> failed        [lf_on="failed"];
  plan_draft    -> failed        [lf_on="conflict"];
  plan_draft    -> failed        [lf_on="failed"];
  plan_draft    -> failed        [lf_on="uncertain"];

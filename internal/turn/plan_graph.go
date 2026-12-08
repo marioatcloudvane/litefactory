@@ -344,7 +344,7 @@ func (r *planGraphRuntime) releaseMismatchedParking(ctx context.Context, profile
 		return nil
 	}
 	node, ok := profile.Node(instance.CurrentNode)
-	if !ok || node.Action != ResearchAgentAction || instance.CurrentNode == r.stage+"_agent" {
+	if !ok || node.Action != ResearchAgentAction || r.stageAgent(instance.CurrentNode) {
 		return nil
 	}
 	if store.IsGraphTrigger(r.req.Trigger.CommentID) {
@@ -646,9 +646,10 @@ func (r *planGraphRuntime) prepare(ctx context.Context, w *researchWorkflow, a A
 	// A parked instance resumes on the node it stopped at, but the factory picks
 	// afresh at every admission. If the pick no longer belongs to that node, the
 	// agent would be bound to work its role does not do.
-	if want := r.stage + "_agent"; a.Node != want {
+	if !r.stageAgent(a.Node) {
 		return ResearchInvocation{}, fmt.Errorf("plan pick %q does not belong to node %q the instance is on; comment again to start from the stage decision", r.stage, a.Node)
 	}
+	testStep := a.Node != r.stage+"_agent"
 	s, _, err := r.state(ctx)
 	if err != nil {
 		return ResearchInvocation{}, err
@@ -683,6 +684,11 @@ func (r *planGraphRuntime) prepare(ctx context.Context, w *researchWorkflow, a A
 	if r.stage == planWholeStage {
 		binding = planWholeBinding(s) + planOwnerRolesBinding(r.scope)
 	}
+	if testStep {
+		if binding, err = r.planTestBinding(ctx, a, s); err != nil {
+			return ResearchInvocation{}, err
+		}
+	}
 	if !planParentStage(r.stage) {
 		binding = fmt.Sprintf("\nFactory-selected story: %s; stage: %s; factory-bound fields: stage, candidate, request identity, upstream references, shared-decision revision; draft.key: %s\n", r.selected, r.stage, r.selected)
 		binding += planOwnerRolesBinding(r.scope)
@@ -711,7 +717,15 @@ func (r *planGraphRuntime) prepare(ctx context.Context, w *researchWorkflow, a A
 		}
 	}
 	if w.admission.PredecessorID > 0 {
+		// A whole plan pass runs the plan agent and then its test node; each
+		// sees its own earlier result, not the other's.
 		previous, err := latestResearchAgentAttempt(ctx, r.opts, r.definition.Profile, w.admission.PredecessorID, "")
+		if err == nil && r.stage == planWholeStage {
+			var own store.GraphNodeAttempt
+			if own, err = latestResearchAgentAttempt(ctx, r.opts, r.definition.Profile, w.admission.PredecessorID, a.Node); err == nil && (own.ID > 0 || testStep) {
+				previous = own
+			}
+		}
 		if err != nil {
 			return ResearchInvocation{}, err
 		}
@@ -808,7 +822,7 @@ func (e planStoryEffect) withParentLocked() ActivityHandler {
 }
 
 func (r *planGraphRuntime) effect(ctx context.Context, _ Options, a ActivityRequest, locked bool) (ActivityResult, error) {
-	node, _, err := r.load(ctx, a)
+	node, source, err := r.load(ctx, a)
 	if err != nil {
 		return ActivityResult{}, err
 	}
@@ -816,7 +830,7 @@ func (r *planGraphRuntime) effect(ctx context.Context, _ Options, a ActivityRequ
 		return r.setEffect(ctx, a, node)
 	}
 	if node.Whole != nil {
-		return r.wholeEffect(ctx, a, node)
+		return r.wholeEffect(ctx, a, node, source)
 	}
 	if node.Request == nil {
 		return ActivityResult{}, errors.New("plan effect lacks a story request in the retained result")
@@ -879,7 +893,7 @@ func (r *planGraphRuntime) comment(ctx context.Context, _ Options, a ActivityReq
 		}
 	}
 	if r.stage == planWholeStage && kind == "review" {
-		if text, err = r.wholeReviewText(ctx, node, text); err != nil {
+		if text, err = r.wholeReviewText(ctx, a, node, source, text); err != nil {
 			return ActivityResult{}, err
 		}
 	}
