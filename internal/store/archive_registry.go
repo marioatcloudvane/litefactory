@@ -234,6 +234,9 @@ var archiveRetained = map[string]ArchiveClass{
 	// Content-addressed payload parts are shared across families and never
 	// deleted, so archived rows that name a digest stay resolvable.
 	"payload_blobs": ArchiveClassGlobal,
+	// Test-environment templates and copies mirror databases on the shared
+	// test Postgres server; gc, not task archival, removes them.
+	"testenv_templates": ArchiveClassGlobal, "testenv_copies": ArchiveClassGlobal,
 	// The family skeleton and the per-task structure that identifies it.
 	"sessions": ArchiveClassSkeleton, "segments": ArchiveClassSkeleton, "runs": ArchiveClassSkeleton,
 	"standards_run_bindings": ArchiveClassSkeleton, "standards_run_selections": ArchiveClassSkeleton,
