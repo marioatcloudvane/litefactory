@@ -106,6 +106,38 @@ publishes the plan; the owner approves it once with `/approve`, and only then do
 the factory create the stories. A changed plan is a new plan that needs a new
 approval.
 
+The storyplan may also carry a test plan, written by the test manager right after
+the Plan agent: a `tests` list on each story draft and a parent `test_plan`
+member beside `stories`. Both are optional; a storyplan without them is valid.
+- test_plan is `{states, environment, cross_story_flows, playwright}`. states is
+  a list of `{name, contains}`; environment a list of strings; cross_story_flows
+  (optional) a list of `{id, kind, state, proves, stories}` with ids `TP-X01`,
+  `TP-X02`, … and story keys of this plan; playwright is
+  `{ui, screens, viewports}`.
+- A story's tests is a list of `{id, kind, state, proves, covers, notes}`;
+  notes is optional.
+Rules when a test plan is present (diagnostic code `test_plan`, at paths such as
+`$.result.payload.plan.storyplan.stories[0].tests[0].kind`):
+- ids are `TP-` followed by digits (`TP-001`, …) and unique across the plan;
+- kind is integration, e2e or playwright, never unit;
+- state is one of the names listed in test_plan.states;
+- covers names existing criterion ids of that same story;
+- every criterion whose proof_method starts with `(Auto)` has at least one entry;
+- a playwright entry needs playwright.ui true, and ui true needs nonempty screens
+  and viewports.
+The test manager never changes a story: the factory keeps only each story's
+tests and the test_plan from its result and keeps the Plan agent's stories as
+they were. An illustrative shape (not a marked example):
+
+```json
+{"test_plan": {"states": [{"name": "initialized", "contains": "one admin user"}],
+  "environment": ["database", "app URL"],
+  "playwright": {"ui": false}},
+ "stories": [{"key": "story-001", "...": "...",
+  "tests": [{"id": "TP-001", "kind": "e2e", "state": "initialized",
+    "proves": "You can export a project as one file.", "covers": ["AC-001"]}]}]}
+```
+
 ## The story set you author
 
 Only the set stage returns a storyset. The set stage runs once for the whole parent

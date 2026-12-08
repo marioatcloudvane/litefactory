@@ -231,6 +231,9 @@ func TestPlanPackageDeclaresSetStageAndCreationCycle(t *testing.T) {
 	for _, c := range []struct{ node, outcome, want string }{
 		{"select_plan", "true", "plan_loop"},
 		{"select_plan", "false", "select_set"},
+		{"plan_answer", "false", "plan_test"},
+		{"plan_test", "success", "plan_draft"},
+		{"plan_test", "failed", "failed"},
 		{"plan_draft", "applied", "plan_review"},
 		{"plan_review", "published", "waiting"},
 		{"select_set", "true", "set_loop"},
