@@ -214,3 +214,13 @@ func formatDuration(d time.Duration) string {
 		return d.Round(time.Second).String()
 	}
 }
+
+// ShortCommit is the form owner-facing text names a commit in: its first 12
+// hex characters. Full commits, digests and keys belong in the comment's one
+// hidden marker and in the store, never in the visible text.
+func ShortCommit(sha string) string {
+	if len(sha) > 12 {
+		return sha[:12]
+	}
+	return sha
+}

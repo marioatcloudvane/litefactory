@@ -6,12 +6,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"log/slog"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/cloudvane/litefactory/internal/redact"
 	"github.com/cloudvane/litefactory/internal/ticket"
@@ -319,9 +316,9 @@ func (c *Client) EditReply(ctx context.Context, r ticket.Reply, body redact.Body
 	if err != nil {
 		return err
 	}
-	confirmed, decodeErr := DecodeContent(data.CommentUpdate.Comment.Body)
-	if !data.CommentUpdate.Success || data.CommentUpdate.Comment.ID != r.Identity.RemoteID || decodeErr != nil || !ContentEquivalent(body.String(), confirmed) {
-		return failure("edit reply", ticket.Uncertain, "mutation confirmation differs")
+	// Linear's confirmation is the effect; its stored Markdown is the truth (#1584).
+	if !data.CommentUpdate.Success || data.CommentUpdate.Comment.ID != r.Identity.RemoteID {
+		return failure("edit reply", ticket.Uncertain, "mutation confirmation missing")
 	}
 	return nil
 }
@@ -359,14 +356,17 @@ func (c *Client) mutateIssue(ctx context.Context, ref ticket.Ref, input map[stri
 	if !data.IssueUpdate.Success || data.IssueUpdate.Issue.ID != ref.Identity.RemoteID {
 		return ticket.Snapshot{}, failure("update ticket", ticket.Uncertain, "mutation confirmation missing")
 	}
-	observed, err := c.Read(ctx, ref)
-	if err != nil {
-		return ticket.Snapshot{}, failure("update ticket", ticket.Uncertain, "authoritative readback unavailable")
+	// The mutation returns the stored issue; it is the new snapshot (#1584).
+	observed, err := c.snapshot(data.IssueUpdate.Issue)
+	if err != nil || !observed.Ref.Equal(ref) {
+		return ticket.Snapshot{}, failure("update ticket", ticket.Uncertain, "mutation receipt scope differs")
 	}
 	return observed, nil
 }
 
-// UpdateContent checks a fresh raw revision and equivalent Markdown readback; writes are not atomic CAS.
+// UpdateContent checks a fresh raw revision before writing; writes are not
+// atomic CAS. The returned snapshot is what Linear stored, never compared with
+// what was sent: the tracker is the source of truth (#1584).
 func (c *Client) UpdateContent(ctx context.Context, ref ticket.Ref, revision string, title, body redact.Body) (ticket.Snapshot, error) {
 	current, err := c.Read(ctx, ref)
 	if err != nil {
@@ -375,15 +375,7 @@ func (c *Client) UpdateContent(ctx context.Context, ref ticket.Ref, revision str
 	if !title.Valid() || !body.Valid() || revision == "" || revision != current.Revision {
 		return ticket.Snapshot{}, failure("update content", ticket.Conflict, "content base changed or redaction missing")
 	}
-	observed, err := c.mutateIssue(ctx, ref, map[string]any{"title": title.String(), "description": EncodeContent(body.String())})
-	if err != nil {
-		return ticket.Snapshot{}, err
-	}
-	if observed.Title != title.String() || !ContentEquivalent(body.String(), observed.Body) {
-		c.logContentDifference(ctx, ref, title.String(), body.String(), observed)
-		return ticket.Snapshot{}, failure("update content", ticket.Conflict, "content readback differs")
-	}
-	return observed, nil
+	return c.mutateIssue(ctx, ref, map[string]any{"title": title.String(), "description": EncodeContent(body.String())})
 }
 
 // SetMode replaces mapped mode labels while preserving unrelated labels.
@@ -411,14 +403,8 @@ func (c *Client) SetMode(ctx context.Context, ref ticket.Ref, mode string) error
 			labels = append(labels, label.ID)
 		}
 	}
-	s, err := c.mutateIssue(ctx, ref, map[string]any{"labelIds": labels})
-	if err != nil {
-		return err
-	}
-	if !slices.Contains(s.Labels, canonicalModeLabel(mode)) {
-		return failure("set mode", ticket.Conflict, "mode readback differs")
-	}
-	return nil
+	_, err = c.mutateIssue(ctx, ref, map[string]any{"labelIds": labels})
+	return err
 }
 func (c *Client) setState(ctx context.Context, ref ticket.Ref, state string) error {
 	if _, err := c.Read(ctx, ref); err != nil {
@@ -428,17 +414,8 @@ func (c *Client) setState(ctx context.Context, ref ticket.Ref, state string) err
 	if id == "" {
 		return failure("set state", ticket.Refused, "lifecycle mapping missing")
 	}
-	if _, err := c.mutateIssue(ctx, ref, map[string]any{"stateId": id}); err != nil {
-		return err
-	}
-	i, err := c.rawIssue(ctx, ref.Identity.RemoteID)
-	if err != nil {
-		return failure("set state", ticket.Uncertain, "readback unavailable")
-	}
-	if i.State.ID != id {
-		return failure("set state", ticket.Conflict, "state readback differs")
-	}
-	return nil
+	_, err := c.mutateIssue(ctx, ref, map[string]any{"stateId": id})
+	return err
 }
 
 // Close applies the configured completed lifecycle state.
@@ -513,11 +490,6 @@ func (c *Client) createWithID(ctx context.Context, container, id string, parent 
 	if parent != nil && (data.IssueCreate.Issue.Parent == nil || data.IssueCreate.Issue.Parent.ID != parent.Identity.RemoteID) {
 		return ticket.Snapshot{}, failure("create", ticket.Uncertain, "created issue parent differs")
 	}
-	// The effect owner decides correlation; this only shows, bounded and
-	// redacted, where Linear's stored content differs from what was sent.
-	if s.Title != title.String() || !ContentEquivalent(body.String(), s.Body) {
-		c.logContentDifference(ctx, s.Ref, title.String(), body.String(), s)
-	}
 	return s, nil
 }
 
@@ -557,17 +529,8 @@ func (c *Client) Attach(ctx context.Context, parent, child ticket.Ref) error {
 		}
 		return failure("attach", ticket.Conflict, "child already has another parent")
 	}
-	if _, err := c.mutateIssue(ctx, child, map[string]any{"parentId": parent.Identity.RemoteID}); err != nil {
-		return err
-	}
-	p, err := c.Parent(ctx, child)
-	if err != nil {
-		return failure("attach", ticket.Uncertain, "parent readback unavailable")
-	}
-	if !p.Ref.Equal(parent) {
-		return failure("attach", ticket.Conflict, "parent readback differs")
-	}
-	return nil
+	_, err = c.mutateIssue(ctx, child, map[string]any{"parentId": parent.Identity.RemoteID})
+	return err
 }
 func (c *Client) relationship(ctx context.Context, parent, child ticket.Ref) error {
 	if _, err := c.Read(ctx, parent); err != nil {
@@ -678,23 +641,8 @@ func (c *Client) changeLabel(ctx context.Context, ref ticket.Ref, label string, 
 	if add {
 		labels = append(labels, id)
 	}
-	if _, err := c.mutateIssue(ctx, ref, map[string]any{"labelIds": labels}); err != nil {
-		return err
-	}
-	observed, err := c.rawIssue(ctx, ref.Identity.RemoteID)
-	if err != nil {
-		return failure("label", ticket.Uncertain, "label readback unavailable")
-	}
-	found := false
-	for _, existing := range observed.Labels.Nodes {
-		if existing.ID == id {
-			found = true
-		}
-	}
-	if found != add {
-		return failure("label", ticket.Conflict, "label readback differs")
-	}
-	return nil
+	_, err = c.mutateIssue(ctx, ref, map[string]any{"labelIds": labels})
+	return err
 }
 
 func canonicalModeLabel(mode string) string {
@@ -724,74 +672,4 @@ func MissingModeLabels(labels map[string]string) []string {
 		}
 	}
 	return missing
-}
-
-// Log only the first differing comparison line, redacting before bounding it.
-// Raw provider revisions remain independent of this diagnostic.
-func (c *Client) logContentDifference(ctx context.Context, ref ticket.Ref, title, body string, observed ticket.Snapshot) {
-	if requestLogger.Load() == nil && !slog.Default().Enabled(ctx, slog.LevelDebug) {
-		return
-	}
-	field, expected, actual := "body", comparableContent(body), comparableContent(observed.Body)
-	if title != observed.Title {
-		field, expected, actual = "title", title, observed.Title
-	}
-	left, right := strings.Split(expected, "\n"), strings.Split(actual, "\n")
-	line := 0
-	for line < len(left) && line < len(right) && left[line] == right[line] {
-		line++
-	}
-	a, b := "<end>", "<end>"
-	if line < len(left) {
-		a = left[line]
-	}
-	if line < len(right) {
-		b = right[line]
-	}
-	// Redact whole lines first so a window never splits a secret, then show
-	// a bounded window around the first differing byte.
-	redactor := redact.New(redact.Options{Token: c.token})
-	safeA, err := redactor.Apply(ctx, a, 64<<10)
-	if err != nil {
-		return
-	}
-	safeB, err := redactor.Apply(ctx, b, 64<<10)
-	if err != nil {
-		return
-	}
-	safeID, err := redactor.Apply(ctx, ref.Identity.RemoteID, 128)
-	if err != nil {
-		return
-	}
-	ra, rb := safeA.String(), safeB.String()
-	column := 0
-	for column < len(ra) && column < len(rb) && ra[column] == rb[column] {
-		column++
-	}
-	for column > 0 && column < len(ra) && !utf8.RuneStart(ra[column]) {
-		column--
-	}
-	for column > 0 && column < len(rb) && !utf8.RuneStart(rb[column]) {
-		column--
-	}
-	wa, wb := differenceWindow(ra, column), differenceWindow(rb, column)
-	if l := requestLogger.Load(); l != nil {
-		l.WarnContext(ctx, "linear content readback differs", "ticket", safeID.String(), "field", field, "line", line+1, "column", column+1, "expected", wa, "observed", wb)
-		return
-	}
-	slog.DebugContext(ctx, "linear content readback differs", "ticket", safeID.String(), "field", field, "line", line+1, "column", column+1, "expected", wa, "observed", wb)
-}
-
-// differenceWindow returns at most 256 bytes of s around offset, about 80
-// before and 160 after, cut at UTF-8 rune starts.
-func differenceWindow(s string, offset int) string {
-	start := max(0, min(offset, len(s))-80)
-	for start > 0 && !utf8.RuneStart(s[start]) {
-		start--
-	}
-	end := min(len(s), start+256, max(offset, start)+160)
-	for end < len(s) && end > start && !utf8.RuneStart(s[end]) {
-		end--
-	}
-	return s[start:end]
 }

@@ -10,7 +10,9 @@ import (
 
 	"github.com/cloudvane/litefactory/internal/agent"
 	"github.com/cloudvane/litefactory/internal/github"
+	"github.com/cloudvane/litefactory/internal/naming"
 	"github.com/cloudvane/litefactory/internal/redact"
+	"github.com/cloudvane/litefactory/internal/report"
 	"github.com/cloudvane/litefactory/internal/store"
 )
 
@@ -218,8 +220,19 @@ func TestAcceptanceRetainsHistoricalSnapshotAfterLaterAssessment(t *testing.T) {
 	}
 	// Replaying the original immutable record still succeeds after later work.
 	mustProgress(t, f.db.RetainAcceptanceDecision(t.Context(), original))
-	if !strings.Contains(forge.comments[200][0].Body, original.Snapshot) || strings.Contains(forge.comments[200][0].Body, scope.Stories[0].Snapshot) {
-		t.Fatal("historical proof attribution changed")
+	// Attribution lives in the stored record and the hidden marker; the
+	// visible report carries no digest (#1591).
+	stored, err := f.db.LatestAcceptance(t.Context(), a.Parent, 1, original.Story)
+	mustProgress(t, err)
+	if stored.ID != original.ID || stored.RunID != original.RunID || stored.Snapshot != original.Snapshot || stored.Revision != original.Revision {
+		t.Fatalf("historical proof attribution changed: stored=%+v original=%+v", stored, original)
+	}
+	body := forge.comments[200][0].Body
+	ref, err := naming.ParseRef(a.Parent)
+	mustProgress(t, err)
+	marker := report.AcceptanceNotice{Parent: ref, ID: original.ID}.Marker()
+	if !strings.HasSuffix(body, marker) || strings.Contains(body, original.Snapshot) || strings.Contains(body, scope.Stories[0].Snapshot) {
+		t.Fatalf("historical report attribution changed: %s", body)
 	}
 }
 

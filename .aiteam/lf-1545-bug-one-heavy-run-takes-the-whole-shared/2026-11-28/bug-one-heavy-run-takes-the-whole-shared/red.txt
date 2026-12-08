@@ -1,0 +1,7 @@
+--- FAIL: TestHeavyStepAllowsInputProgress (0.00s)
+    shared_starvation_repro_test.go:20: tick 0: small input starved: temporary capacity deferral: pool=shared workflow=input node=observe requested=1 used=5 available=0 total=5
+    shared_starvation_repro_test.go:20: tick 1: small input starved: temporary capacity deferral: pool=shared workflow=input node=observe requested=1 used=5 available=0 total=5
+    shared_starvation_repro_test.go:20: tick 2: small input starved: temporary capacity deferral: pool=shared workflow=input node=observe requested=1 used=5 available=0 total=5
+FAIL
+FAIL	github.com/cloudvane/litefactory/internal/daemon	0.741s
+FAIL

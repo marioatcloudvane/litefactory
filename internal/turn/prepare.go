@@ -39,8 +39,8 @@ type preparation struct {
 	meterDB             *store.DB
 	resumeOnly          bool
 
-	validateScope func(context.Context) (string, error)
-	scopeDrift    string
+	validateScope func(context.Context) error
+	scopeNote     string
 	// acceptedOutcome and acceptedReason carry the accepted Implement result's
 	// own outcome (completed, incomplete or blocked) past the process outcome.
 	acceptedOutcome string
@@ -216,7 +216,19 @@ func prepare(
 	// leaves the conflict in the worktree; every other run only observes.
 	syncResolver := req.mode() == "implement" && !storyWorker && !req.preparationAssessment &&
 		req.researchDefinition != nil && graphexec.ImplementSyncResolver(req.researchDefinition.Profile, req.researchNode)
-	storyMerge, err := startStoryMerge(ctx, storyWorker || syncResolver, worktree, opts.remote()+"/"+repo.BaseBranch, repo.BaseBranch, sync, author)
+	// A Spike or Bug agent whose delivery preparation met a base merge
+	// conflict resolves that conflict itself (#1560).
+	handoff := false
+	if !syncResolver && !storyWorker && req.researchDefinition != nil && req.researchInstance > 0 {
+		if handoff, err = deliveryConflictHandoff(ctx, opts.DB, req.researchDefinition.Profile, req.researchInstance, req.researchNode); err != nil {
+			return nil, err
+		}
+	}
+	mergeSync := sync
+	if handoff {
+		syncResolver, mergeSync = true, handoffMergeSync(sync)
+	}
+	storyMerge, err := startStoryMerge(ctx, storyWorker || syncResolver, worktree, opts.remote()+"/"+repo.BaseBranch, repo.BaseBranch, mergeSync, author)
 	if err != nil {
 		return nil, err
 	}
@@ -481,15 +493,18 @@ func prepare(
 	if err := prepareRefinementContext(ctx, opts, req, &promptInput); err != nil {
 		return nil, err
 	}
+	var scopeNote string
 	// A story worker's story comes from the Implement graph, not from a
 	// parent bundle or contract of its own story issue.
 	if !storyWorker && !req.preparationAssessment {
 		// The Validate repair agent writes under its own validate-repair
 		// grant; the managed read-only Validate context is for reviewers.
 		if req.ToolProfile != config.ValidateRepairProfile {
-			if err := prepareApprovedContext(ctx, opts, &promptInput, run.ID); err != nil {
+			note, err := prepareApprovedContext(ctx, opts, &promptInput, run.ID)
+			if err != nil {
 				return nil, err
 			}
+			scopeNote = note
 		}
 		if contract, contractErr := opts.DB.GetFeatureContract(ctx, ref.String()); contractErr == nil {
 			promptInput.SubmissionVersion = contract.SubmissionVersion
@@ -584,6 +599,7 @@ func prepare(
 		slog.Int("prompt_bytes", len(prompt)))
 
 	return &preparation{
+		scopeNote:        scopeNote,
 		stackGuidance:    retainedStackGuidance,
 		stackSetup:       !req.preparationAssessment && req.standaloneDefinition != nil && standaloneStackSetupAllowed(req),
 		researchInstance: req.researchInstance,
@@ -1727,6 +1743,20 @@ func parentSessionArtifacts(ctx context.Context, opts Options, worktreeDir strin
 		}
 	}
 	return dir, files
+}
+
+// handoffMergeSync is the base observation a Spike or Bug agent handed a
+// delivery conflict starts its merge from (#1560). Delivery's final base merge
+// runs whatever the automatic sync policy says, so the conflict exists even
+// when this run's sync was skipped (auto-sync off, a Sync: Off label or the
+// behind cap); such a skip is treated as the blocked merge it stands for. A
+// skip made while task reconciliation is unresolved is kept: merging then
+// would conceal it.
+func handoffMergeSync(sync syncResult) syncResult {
+	if sync.Outcome == syncOutcomeSkipped && sync.Behind > 0 && (sync.Task == nil || !preparationSyncDeferred(*sync.Task)) {
+		sync.Outcome = syncOutcomeBlocked
+	}
+	return sync
 }
 
 // startStoryMerge gives a story worker its conflict with the feature branch,

@@ -6,7 +6,7 @@ This page lists every key litefactory reads from `config.yaml`. The file lives a
 
 ## How the file is read
 
-- **Restart needed: yes, for every key.** The daemon reads the file once, when it starts. There is no hot reload. After an edit, stop and start the daemon (see [running the daemon](../operations/running-the-daemon.md)). Other commands (`repo add`, `doctor`, and so on) read the file each time you run them.
+- **Restart needed, except selected deny groups.** The daemon reads its startup settings once. After an edit, stop and start the daemon (see [running the daemon](../operations/running-the-daemon.md)). Selected graph deny groups are resolved from the current file at admission and once per new or resumed agent attempt; other startup settings stay unchanged. Other commands (`repo add`, `doctor`, and so on) read the file each time you run them.
 - **Unknown keys are refused.** A misspelled or removed key stops the load with a message that names it. A file with more than one YAML document is refused too.
 - **Missing keys are fine.** Each key has a default. A key you write is checked, so a written `0` is not replaced by the default; it is either accepted or refused by the range check.
 - **All problems are reported at once.** A bad file lists every failure, so you can fix them in one pass.
@@ -112,6 +112,7 @@ If the `chat.discord` mapping is present, all of its keys are checked, even with
 
 | Key | Type | Default | Range | Effect |
 | --- | --- | --- | --- | --- |
+| `settings.denyrules` | map | empty | case-sensitive names matching `[A-Za-z][A-Za-z0-9_-]*`, each with a nonempty `deny` string list | Reusable restrictions selected by graph or agent-node `lf_deny`. See [named deny groups](permissions.md#named-deny-groups) and the [local team example](../cli/teams.md#select-deny-groups-in-a-local-team). |
 | `settings.team_source` | string | `""` | the absolute path of a `teams/source` folder, or empty | The folder `litefactory team install` builds teams from when `--source` is left out. Empty means `--source` is required. An old catalogue URL still loads, but installing from it is refused with a message naming the folder form. See [teams](../cli/teams.md). |
 | `settings.worker_timeout_seconds` | integer | `1800` | 60 to 86400 | Default allowance for one worker attempt, in exact seconds. An explicit node `lf_budget` of 1–1440 whole minutes takes precedence. |
 | `settings.poll_interval_minutes` | integer | `60` | 1 to 180 | How often the daemon lists GitHub when no webhook woke it sooner. Webhooks are the fast path; this is the safety net. The old `poll_interval_seconds` is refused and is not converted. |
@@ -123,6 +124,7 @@ If the `chat.discord` mapping is present, all of its keys are checked, even with
 | `settings.deploy_backup_keep` | integer | `5` | 1 to 100 | Newest pre-deploy database backups the daily cleanup keeps. |
 | `settings.log_retain_days` | integer | `30` | 1 to 3650 | Days rotated global log files are kept before daily deletion. |
 | `settings.archive_retain_days` | integer | `30` | 1 to 3650 | Days archive files and the run logs they cover are kept before daily deletion. |
+| `settings.payload_retain_days` | integer | `30` | 1 to 3650 | Days after a closed, retired task's last run before the daily pass thins its judge evidence and Validate waiver evidence copies to small summaries (the rows stay). |
 | `settings.min_free_disk_gb` | integer | `2` | 0 to 10000 | Runs and check commands wait while free disk is below this many GiB (1 GiB = 2³⁰ bytes). Equality permits work; `0` turns the guard off. |
 | `settings.go_build_cache_path` | string | empty | absolute dedicated directory, or empty | Main Go build cache. Empty uses `<canonical LF_HOME>-go-cache/go-build`; reviewers keep the existing `<LF_HOME>-review-cache/go-build`. |
 | `settings.log_level` | string | `info` | `debug`, `info`, `warn`, `error` (case does not matter) | Log detail. `--level` on `daemon run` or `daemon start` overrides it for that run. |
@@ -142,6 +144,8 @@ If the `chat.discord` mapping is present, all of its keys are checked, even with
 | `settings.thinking_logs` | string | `none` | `none`, `summarized`, `full` | Whether factory agent runs (workflow nodes, judge, doctor, repair, log analyst, drift analyst, standards author and chat) log the model's thinking. Providers expose summaries of their thinking, not the raw chain of thought; `full` means the most detailed summary each provider offers. Codex gets `model_reasoning_summary` `concise` (summarized) or `detailed` (full); Claude gets `--thinking-display summarized` for both, and a Claude binary that does not accept that flag runs without it after one warning. The Discord conversation is never affected. Summaries appear as `reasoning` entries in the run digest. Read at daemon start. |
 
 Refused old root keys: `max_concurrent_runs`, `default_base_branch`, `feature_prefix`, `worktree_root`, `worktree_retain_days`, `log_level` (move them under `settings`), `poll_interval_seconds`, `github` (now `providers.github`), `claude` (now `agents.claude`), `default_agent` (the first entry under `agents` is the default), `teams` and `settings.team_config` (delete them; agents are built in).
+
+Selected groups use the same catalogue and additive graph selection for both runtimes. Codex 0.160.0 admits only plain literal `Bash(...:*)` prefixes and bare `Agent`; `Read`, `Edit`, named agents and unsupported command forms refuse the whole launch. Its protected configuration preserves the existing file login and canonical session/usage store. See [Codex support and session compatibility](permissions.md#codex-support-and-session-compatibility) for version, authentication, native matching and refusal limits.
 
 ## providers.github
 
@@ -193,7 +197,7 @@ An executing invocation keeps its recorded agent. Later continuations reapply se
 | `agents.codex.timeout_seconds` | integer | `1800` | 60 to 86400 | Deprecated migration input for the single worker default; see worker timing below. |
 | `agents.codex.writable_roots` | list of strings | empty | absolute paths, none empty | Extra folders Codex may write besides the worktree (for example a build cache). Each one widens the sandbox. |
 | `agents.codex.network_access` | boolean | `false` | `true` or `false` | Allow network in the workspace-write sandbox. This also allows outbound traffic, not just local test servers. |
-| `agents.codex.allow_user_config` | boolean | `false` | `true` or `false` | Let Codex read your personal Codex config. Off keeps runs isolated from it. |
+| `agents.codex.allow_user_config` | boolean | `false` | `true` or `false` | Let ordinary Codex runs read your personal Codex config. Selected deny-group runs always use protected factory configuration and exclude personal/project policy layers. |
 
 ## tiers
 

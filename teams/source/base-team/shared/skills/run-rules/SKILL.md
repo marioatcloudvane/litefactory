@@ -43,7 +43,7 @@ The prompt opens with `# litefactory run NNNN of <task>` and a list of facts.
   complete successfully (see A previous run failed).
 - `Request`: present in infer mode; it says whether a comment or the issue body
   named no command.
-- `Scope`: `preparation only` means managed scope is not approved and frozen. The
+- `Scope`: `preparation only` means managed scope is not approved. The
   request is limited to preparation and reading. Preserve the original request,
   pending refinements and existing edits. Do not implement, freeze scope, save or
   publish changes.
@@ -66,7 +66,7 @@ When `Questions: allowed`:
 - Offer concrete options and a recommendation when that helps.
 - Ask by stopping: keep your findings and the open decisions as incomplete, put
   the necessary questions in your result and end the run. Batch all questions
-  into one result.
+  into one result, unless your role asks for one question per run.
 - Do not re-ask settled questions. Honour an explicit instruction to proceed with
   recorded assumptions. An invitation to proceed never changes the mode.
 - In infer mode: if the request resolves to an implementation mode, do not ask.

@@ -4,11 +4,9 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/cloudvane/litefactory/internal/github"
-	"github.com/cloudvane/litefactory/internal/linear"
 	"github.com/cloudvane/litefactory/internal/naming"
 	"github.com/cloudvane/litefactory/internal/redact"
 	"github.com/cloudvane/litefactory/internal/store"
@@ -66,21 +64,9 @@ func TestIssueCreationRecoveryUsesOnlyRetainedUUID(t *testing.T) {
 		t.Fatal("substituted publisher was acknowledged")
 	}
 	remote.snapshot.Author.Identity = bot
-	remote.snapshot.Title = "Other title"
-	if _, handled, err := bridge.RecoverIssueEffect(t.Context(), key, repo, 0, "Title", "Body"); !handled || err == nil {
-		t.Fatal("changed title was acknowledged")
-	}
-	remote.snapshot.Title = "Title"
-	remote.snapshot.Body = "Changed body"
-	if _, handled, err := bridge.RecoverIssueEffect(t.Context(), key, repo, 0, "Title", "Body"); !handled || err == nil {
-		t.Fatal("materially different body was acknowledged")
-	}
-	// Linear's readback of the same content (blank line layout normalized) is
-	// equivalent though not byte-identical, and confirms the creation.
+	// Linear stores Markdown in its own form; the creation correlates by its
+	// UUID and publisher, never by body (#1584).
 	remote.snapshot.Body = "\nBody\n"
-	if !linear.ContentEquivalent("Body", remote.snapshot.Body) {
-		t.Fatal("fixture body is not Linear-equivalent")
-	}
 	issue, handled, err := bridge.RecoverIssueEffect(t.Context(), key, repo, 0, "Title", "Body")
 	if err != nil || !handled || issue.ID == 0 || issue.Number == 0 {
 		t.Fatalf("recovery=%+v handled=%v err=%v", issue, handled, err)
@@ -94,7 +80,7 @@ func TestIssueCreationRecoveryUsesOnlyRetainedUUID(t *testing.T) {
 			t.Fatalf("non-exact creation lookup: %+v", lookup)
 		}
 	}
-	if len(remote.lookups) != 5 {
+	if len(remote.lookups) != 3 {
 		t.Fatalf("lookups=%d", len(remote.lookups))
 	}
 	// The fake deliberately provides no creation or inventory implementation:
@@ -151,8 +137,8 @@ func newCorrelatedCreationBridge(t *testing.T) (*store.DB, *TicketWorkflowBridge
 	if err = db.Migrate(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if creationAuthoredBody == creationReadbackBody || !linear.ContentEquivalent(creationAuthoredBody, creationReadbackBody) {
-		t.Fatal("fixture readback must be Linear-equivalent but not byte-identical")
+	if creationAuthoredBody == creationReadbackBody {
+		t.Fatal("fixture stored body must differ from the authored one")
 	}
 	bot := ticket.Identity{Provider: "linear", Origin: "https://api.linear.app", RemoteID: "publisher"}
 	remote := &correlatedCreationTickets{}
@@ -182,10 +168,8 @@ func TestIssueCreationCorrelatesLinearNormalizedBody(t *testing.T) {
 func TestIssueCreationCorrelationRejectsMismatches(t *testing.T) {
 	for name, change := range map[string]func(*ticket.Snapshot){
 		"uuid":           func(s *ticket.Snapshot) { s.Ref.Identity.RemoteID = "11111111-1111-4111-8111-111111111111" },
-		"title":          func(s *ticket.Snapshot) { s.Title = "Other story" },
 		"representation": func(s *ticket.Snapshot) { s.Representation = "linear-markdown/v0" },
 		"publisher":      func(s *ticket.Snapshot) { s.Author.Identity.RemoteID = "other-publisher" },
-		"body":           func(s *ticket.Snapshot) { s.Body = strings.Replace(creationReadbackBody, "detail", "details", 1) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, bridge, remote, _ := newCorrelatedCreationBridge(t)

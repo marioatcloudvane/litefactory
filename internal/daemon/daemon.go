@@ -464,9 +464,14 @@ type Daemon struct {
 	diskPath                 string
 	freeDiskBytes            func(path string) (uint64, error)
 	diskObservation          diskObservation
-	cacheSampler             *cacheSampler
-	validateAutoStart        bool
-	validateHead             func(ctx context.Context, session store.Session) (string, error)
+	diskIncident             diskIncident
+	// goCacheDirs are the factory Go build caches the low-disk guard cleans
+	// before it holds runs; cleanGoCache nil runs `go clean -cache`.
+	goCacheDirs       []string
+	cleanGoCache      func(ctx context.Context, dir string) error
+	cacheSampler      *cacheSampler
+	validateAutoStart bool
+	validateHead      func(ctx context.Context, session store.Session) (string, error)
 	// toolProfiles is the operator's run policy as it stood at startup.
 	// Read-only after New; see [Options.ToolProfiles].
 	toolProfiles config.ToolProfiles
@@ -512,11 +517,12 @@ type Daemon struct {
 	stoppedDebt        stoppedResults
 	recoveries         reportRecoveryCache
 	prepFailures       prepareFailures
+	queuedInput        queuedInput
 	diagnosticRedactor *redact.Redactor
 	pool               *pool
-	// coordinator is one reserved slot for Implement coordinator bookkeeping,
-	// so a due merge or await does not wait behind story runs holding pool.
-	// Agent stages never run on it.
+	// coordinator is the single protected lane shared by Implement bookkeeping,
+	// input observation and unit-cost Plan/judge/reviewer work. Heavy execution
+	// stays in pool, so these two lanes together never exceed pool size + 1.
 	coordinator *pool
 
 	// holdDiagnostics is owned by candidate selection on the tick goroutine.
@@ -537,6 +543,10 @@ type Daemon struct {
 	repoSessionCursor        map[int64]int64
 	pendingObservationCursor map[int64]int
 	hookRecovery             map[int64]*hookRecoveryState
+	// retainedClosed holds the sessions a poll confirmed closed in this
+	// process, so retained-session recovery stops re-flagging them on every
+	// listing (#1549). A poll that sees the issue open again removes it.
+	retainedClosed map[int64]bool
 }
 
 // New builds a daemon from its dependencies.
@@ -654,6 +664,10 @@ func New(opts Options) (*Daemon, error) {
 	}
 	if opts.GoBuildCaches.Main != "" {
 		d.cacheSampler = newCacheSampler(opts.GoBuildCaches.Main, opts.GoBuildCaches.Reviewer)
+		d.goCacheDirs = []string{opts.GoBuildCaches.Main}
+		if opts.GoBuildCaches.Reviewer != "" {
+			d.goCacheDirs = append(d.goCacheDirs, opts.GoBuildCaches.Reviewer)
+		}
 	}
 	return d, nil
 }
@@ -761,7 +775,7 @@ func (d *Daemon) Start(ctx context.Context) (Reconciled, error) {
 	}); ok {
 		// Startup bookkeeping is synchronous, but still consumes the declared
 		// step cost in the same shared pool as ordinary execution.
-		reservation := &stepReservation{pool: d.pool}
+		reservation := &stepReservation{pool: d.pool, shared: d.pool, protected: d.coordinator}
 		err := func() error {
 			defer reservation.Release()
 			return recovery.RecoverWorkflowJudges(turn.WithStepCapacity(ctx, reservation), reconciliation.At)

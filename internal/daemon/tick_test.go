@@ -8,6 +8,7 @@ import (
 	"github.com/cloudvane/litefactory/internal/teamsource/teamsourcetest"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -742,7 +743,6 @@ func TestABodyThatCommandsNothingStartsNothingAndPostsNothing(t *testing.T) {
 		{name: "empty", body: ""},
 		{name: "whitespace", body: "  \n\t "},
 		{name: "a command from a later milestone", body: "/status"},
-		{name: "a bare spike with no text", body: "/spike"},
 		{name: "a command that is not in the vocabulary", body: "/frobnicate"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -883,7 +883,7 @@ func TestRunlessCommandsReplyAndAdvanceTheWatermark(t *testing.T) {
 
 	f.forge.addComment(testIssue, 81, owner(), "/status")     // known, not yet supported
 	f.forge.addComment(testIssue, 82, owner(), "/frobnicate") // not in the vocabulary
-	f.forge.addComment(testIssue, 83, owner(), "/spike")      // no text
+	f.forge.addComment(testIssue, 83, owner(), "/validate")   // no text; other work commands run bare
 	f.forge.addComment(testIssue, 84, owner(), "  \n\t ")     // nothing in it
 
 	f.settle()
@@ -905,6 +905,27 @@ func TestRunlessCommandsReplyAndAdvanceTheWatermark(t *testing.T) {
 	}
 	if got := f.watermark(); got != 84 {
 		t.Errorf("watermark is %d, want 84", got)
+	}
+}
+
+// TestBareWorkCommandRuns: an owner work command needs no instruction text;
+// written bare it starts its mode with a default instruction and draws no
+// "needs something to work on" reply.
+func TestBareWorkCommandRuns(t *testing.T) {
+	f := newFixture(t)
+	f.plantCursor()
+	f.issue("Add a /health endpoint")
+	f.settle()
+
+	f.forge.addComment(testIssue, 90, owner(), "/research")
+	f.settle()
+
+	if got := f.turns.triggers(); !slices.Equal(got, []int64{90}) {
+		t.Fatalf("turn triggers %v, want [90]\nlogs:\n%s", got, f.logs)
+	}
+	command := f.turns.calls()[0].Command
+	if mode, ok := command.Mode(); !ok || mode != agent.ModeResearch || command.Text == "" {
+		t.Errorf("bare /research ran as %+v (mode %q), want Research with a default instruction", command, mode)
 	}
 }
 
@@ -1892,4 +1913,50 @@ func finishedResearchOptions(t *testing.T, f *fixture, driver turn.ResearchLaunc
 		return def, nil
 	}
 	return opts, agentCalls
+}
+
+// #1558: a due graph stage held by the free-disk guard says so in its own log
+// line, with the session and the dispatch, so it is not taken for a scheduling
+// hang while it stays pending with no attempts.
+func TestLowDiskNamesTheHeldGraphDispatch(t *testing.T) {
+	f := newFixture(t)
+	f.plantCursor()
+	f.issue("Disk guard")
+	f.settle()
+	ctx := t.Context()
+	session := f.session()
+	definition, err := f.db.CreateGraphDefinition(ctx, store.GraphDefinition{Team: "builtin", Mode: "research", ProfileVersion: 1, Path: "research.dot", Digest: strings.Repeat("d", 64), CreatedAt: f.clock.Now()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	instance, err := f.db.CreateGraphInstance(ctx, store.GraphInstance{SessionID: session.ID, DefinitionID: definition.ID, CurrentNode: "worker_agent", StartedAt: f.clock.Now(), NextDueAt: f.clock.Now()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dispatch, err := f.db.ParkGraphInstance(ctx, instance.ID, "worker_agent", f.clock.Now(), f.clock.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.daemon = f.newLowDiskDaemon(15<<30, func(string) (uint64, error) { return 1 << 30, nil })
+	f.clock.advance(time.Minute)
+	f.settle()
+
+	got, err := f.db.LatestGraphDispatch(ctx, instance.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ID != dispatch.ID || got.Status != "pending" || got.Attempts != 0 {
+		t.Fatalf("held dispatch changed: %+v", got)
+	}
+	want := []string{"level=INFO", "graph step waits for free disk space", "session_id=" + strconv.FormatInt(session.ID, 10), "graph_dispatch_id=" + strconv.FormatInt(dispatch.ID, 10), "graph_node=worker_agent"}
+	for _, line := range strings.Split(f.logs.String(), "\n") {
+		found := true
+		for _, w := range want {
+			found = found && strings.Contains(line, w)
+		}
+		if found {
+			return
+		}
+	}
+	t.Fatalf("no INFO line names the dispatch held by the disk guard\nlogs:\n%s", f.logs)
 }

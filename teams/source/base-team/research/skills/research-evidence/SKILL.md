@@ -18,6 +18,9 @@ The outcome ledger is what Plan reads in RESEARCH_BRIEF.md. Write each entry as 
 
 End each entry with its source: `(owner said: "<quote or reference>")` or `(agent's call)`. IDs are stable: never renumber or reuse one. Change an entry under its own ID; an entry that no longer holds stays, marked `superseded by <ID>`. Notes about the run itself (passes, tools, retries) are not decisions. Rewrite the whole file each time; never append.
 
+# Question list
+Open questions live in RESEARCH_QUESTIONS.md, not in the ledger. Each entry is a heading with a stable `Q-nn` ID and holds the options, the recommendation, `depends on: Q-xx` and a status: `open`, `asked`, `answered`, `dropped` (with the reason) or `assumed`. Post exactly one question per ask: the one whose answer changes or removes the most others. An answered question gets an `A-nn` entry in the brief with the verbatim reply. Rewrite both files in the same turn, and never renumber a `Q-` ID.
+
 # Impact analysis
 Every mode, scaled to size. Look before you conclude, and record each point with its evidence:
 - **Touched:** packages and files, config, docs, tests, team roles and skills.

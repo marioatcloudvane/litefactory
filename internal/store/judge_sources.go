@@ -166,6 +166,8 @@ func (db *DB) ListJudgeSources(ctx context.Context, task string) ([]JudgeSource,
 	if err != nil {
 		return nil, err
 	}
+	var compacted [][]byte
+	var planSources []JudgeSource
 	for rows.Next() {
 		var s JudgeSource
 		var raw []byte
@@ -173,6 +175,20 @@ func (db *DB) ListJudgeSources(ctx context.Context, task string) ([]JudgeSource,
 		s.Kind = "plan"
 		if err = rows.Scan(&s.ID, &s.Revision, &raw, &s.Sequence); err != nil {
 			return nil, errors.Join(err, rows.Close())
+		}
+		compacted = append(compacted, raw)
+		planSources = append(planSources, s)
+	}
+	err = errors.Join(rows.Err(), rows.Close())
+	if err != nil {
+		return nil, err
+	}
+	// Blobs are read after the rows are closed: the store has one connection.
+	blobs := newBlobCache(db.sql)
+	for i, s := range planSources {
+		raw, e := expandPlanState(ctx, blobs, compacted[i])
+		if e != nil {
+			return nil, e
 		}
 		var state planbrief.PlanState
 		if json.Unmarshal(raw, &state) != nil {
@@ -201,10 +217,6 @@ func (db *DB) ListJudgeSources(ctx context.Context, task string) ([]JudgeSource,
 			finishJudgeSource(&s)
 			out = append(out, s)
 		}
-	}
-	err = errors.Join(rows.Err(), rows.Close())
-	if err != nil {
-		return nil, err
 	}
 
 	for i := range out {

@@ -8,8 +8,9 @@ import (
 	"github.com/cloudvane/litefactory/internal/ticket"
 )
 
-// A Linear story shell is stored with its italic line as *...* (#1298); the
-// real shell body must still correlate, and every real difference is named.
+// A Linear story shell is stored in Linear's own Markdown form (#1298). A
+// creation correlates by identity only (#1584): a stored title or body never
+// makes it uncertain, and every identity difference is named.
 func TestCreationDifferencePlanShellOnLinear(t *testing.T) {
 	a := PlanStoryAuthority{ParentID: 4503599629137800}
 	title, body := planStoryShell(a, 61, 1, "story-001", planbrief.PlanStorySetEntry{Name: "Search box in the Invoices tab", Intent: "A live search box filters the month's invoice rows."}, "MAR-61")
@@ -29,17 +30,21 @@ func TestCreationDifferencePlanShellOnLinear(t *testing.T) {
 		}
 		return s
 	}
-	if field := creationDifference(created(nil), uuid, title, body, "linear-markdown/v1", bot); field != "" {
-		t.Fatalf("Linear-stored shell did not correlate: %s", field)
+	for _, edit := range []func(*ticket.Snapshot){
+		nil,
+		func(s *ticket.Snapshot) { s.Title = "MAR-61-001: Another story" },
+		func(s *ticket.Snapshot) { s.Body = strings.ReplaceAll(s.Body, "<", "&lt;") },
+	} {
+		if field := creationDifference(created(edit), uuid, "linear-markdown/v1", bot); field != "" {
+			t.Fatalf("Linear-stored shell did not correlate: %s", field)
+		}
 	}
 	for want, edit := range map[string]func(*ticket.Snapshot){
 		"uuid":           func(s *ticket.Snapshot) { s.Ref.Identity.RemoteID = "other" },
-		"title":          func(s *ticket.Snapshot) { s.Title = "MAR-61-001: Another story" },
-		"body":           func(s *ticket.Snapshot) { s.Body = strings.Replace(s.Body, "invoice rows", "payment rows", 1) },
 		"representation": func(s *ticket.Snapshot) { s.Representation = "other/v1" },
 		"author":         func(s *ticket.Snapshot) { s.Author.Identity.RemoteID = "someone" },
 	} {
-		if got := creationDifference(created(edit), uuid, title, body, "linear-markdown/v1", bot); got != want {
+		if got := creationDifference(created(edit), uuid, "linear-markdown/v1", bot); got != want {
 			t.Errorf("difference = %q, want %q", got, want)
 		}
 	}

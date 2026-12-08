@@ -117,3 +117,22 @@ func TestValidateAgentRolesHaveTheirAccessLevels(t *testing.T) {
 		t.Errorf("reviewer under Codex: %q %v", applied.CodexSandbox, err)
 	}
 }
+
+// Every agent a Validate step starts itself resolves to the declared step whose
+// deny groups apply to it, so reviewers and the reporter can launch.
+func TestValidateCapturedAgentNodesResolveTheirGraphStep(t *testing.T) {
+	definition := captureValidate(t)
+	for _, name := range []string{validateReviewNode("acceptance"), validateReviewNode("code"), validateReviewNode("architecture"), "reporter:validate-reporter"} {
+		if _, ok := definition.Nodes[name]; !ok {
+			t.Fatalf("node %q is not captured", name)
+		}
+		step, ok := validateNodeStep(definition.Profile, name)
+		if !ok {
+			t.Errorf("captured node %q resolves to no graph step", name)
+			continue
+		}
+		if want, _, _ := strings.Cut(name, ":"); step.Name != want {
+			t.Errorf("captured node %q resolved to step %q, want %q", name, step.Name, want)
+		}
+	}
+}

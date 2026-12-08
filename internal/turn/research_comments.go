@@ -339,6 +339,7 @@ var researchArtifactLabels = map[string]string{
 	"brief":     "Research brief",
 	"technical": "Technical findings",
 	"data":      "Reference data",
+	"questions": "Question list",
 }
 
 // researchArtifactLinks points at the branch rather than a commit, which is the
@@ -458,7 +459,7 @@ func researchNextStep(profile *graphexec.Profile, node, kind string) string {
 	}
 	switch kind {
 	case "question":
-		return "reply on this issue to continue. Answer by option id, answer in your own words, or say `proceed` to let the factory assume the recommended answers. Nothing runs until you reply."
+		return "reply on this issue to continue. Answer by option id, answer in your own words, or say `proceed` to end the questions and assume the recommended answer for every question still open in the question list. Nothing runs until you reply."
 	case "failure":
 		return "this attempt failed and no further work is queued. Comment again to start a fresh one."
 	case "final":

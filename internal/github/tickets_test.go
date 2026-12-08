@@ -269,19 +269,19 @@ func TestTicketAdapterCursorCannotCrossTickets(t *testing.T) {
 	}
 }
 
-func TestTicketAdapterContentReadbackFailureIsUncertain(t *testing.T) {
+// The PATCH response is the new snapshot; the issue is not read back (#1584).
+func TestTicketAdapterContentUpdateTrustsPatchResponse(t *testing.T) {
 	t.Parallel()
 	var base string
-	patched := false
+	patched, readsAfter := false, 0
 	f := newFixture(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPatch {
 			patched = true
-			respondJSON(http.StatusOK, ticketJSON(base, 700, "New", "new body"))(w, r)
+			respondJSON(http.StatusOK, ticketJSON(base, 700, "New", "stored body"))(w, r)
 			return
 		}
 		if patched {
-			respondJSON(http.StatusBadGateway, `{"message":"readback unavailable"}`)(w, r)
-			return
+			readsAfter++
 		}
 		respondJSON(http.StatusOK, ticketJSON(base, 700, "Old", "old body"))(w, r)
 	})
@@ -291,19 +291,12 @@ func TestTicketAdapterContentReadbackFailureIsUncertain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = a.UpdateContent(t.Context(), snapshot.Ref, snapshot.Revision, body(t, "New"), body(t, "new body"))
-	var failure *ticket.Failure
-	if !errors.As(err, &failure) || failure.Kind != ticket.Uncertain || !patched {
-		t.Fatalf("failed readback: %v; dispatched %v", err, patched)
+	got, err := a.UpdateContent(t.Context(), snapshot.Ref, snapshot.Revision, body(t, "New"), body(t, "new body"))
+	if err != nil || !patched || readsAfter != 0 {
+		t.Fatalf("update: %v; dispatched %v; reads after %d", err, patched, readsAfter)
 	}
-	count := 0
-	for _, request := range f.Requests() {
-		if request.Method == http.MethodPatch {
-			count++
-		}
-	}
-	if count != 1 {
-		t.Fatalf("write retried %d times", count)
+	if got.Body != "stored body" || got.Revision == snapshot.Revision {
+		t.Fatalf("snapshot is not the stored issue: %+v", got)
 	}
 }
 

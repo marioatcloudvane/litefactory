@@ -13,11 +13,15 @@ import (
 // to select future graph edges.
 func (db *DB) ResearchLaunchFiles(ctx context.Context, instanceID int64) ([]byte, error) {
 	var raw []byte
-	err := db.sql.QueryRowContext(ctx, `SELECT files FROM research_launch_definitions WHERE instance_id=? AND length(files)<=16777216 ORDER BY id DESC LIMIT 1`, instanceID).Scan(&raw)
+	var refs sql.NullString
+	err := db.sql.QueryRowContext(ctx, `SELECT files,files_refs FROM research_launch_definitions WHERE instance_id=? AND length(files)<=16777216 ORDER BY id DESC LIMIT 1`, instanceID).Scan(&raw, &refs)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
-	return raw, err
+	if err != nil {
+		return nil, err
+	}
+	return joinCaptureFiles(ctx, db.sql, raw, refs)
 }
 
 // IsApprovalReply reports whether an owner reply approves a review whose

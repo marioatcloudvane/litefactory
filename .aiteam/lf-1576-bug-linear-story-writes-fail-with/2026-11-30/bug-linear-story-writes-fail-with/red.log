@@ -1,0 +1,13 @@
+--- FAIL: TestContentEquivalentStoryWithCodeQuotesAndSection (0.01s)
+    content_readback_test.go:82: numeric section: Linear's readback must be equivalent:
+    content_readback_test.go:82: escaped punctuation: Linear's readback must be equivalent:
+    content_readback_test.go:82: escaped backticks: Linear's readback must be equivalent:
+    content_readback_test.go:82: quote entities: Linear's readback must be equivalent:
+    content_readback_test.go:82: escaped quotes: Linear's readback must be equivalent:
+    content_readback_test.go:82: typographic quotes: Linear's readback must be equivalent:
+    content_readback_test.go:82: section entity: Linear's readback must be equivalent:
+--- FAIL: TestUpdateContentConflictNamesDifferingLine (0.00s)
+    content_readback_test.go:140: error must name the differing line and excerpts: ticket: update content: conflict: content readback differs
+FAIL
+FAIL	github.com/cloudvane/litefactory/internal/linear	0.757s
+FAIL

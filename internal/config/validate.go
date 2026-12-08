@@ -57,6 +57,9 @@ const (
 	// and the run logs they cover are kept before the daily sweep expires them.
 	MinArchiveRetainDays = 1
 	MaxArchiveRetainDays = 3650
+	// MinPayloadRetainDays and MaxPayloadRetainDays bound payload retention.
+	MinPayloadRetainDays = 1
+	MaxPayloadRetainDays = 3650
 	// MinAttachmentBytes and MaxAttachmentBytes bound each of the three
 	// attachment size ceilings (US-5): image, document and total. The floor
 	// rules out a zero or negative ceiling that would make ingestion refuse
@@ -113,6 +116,7 @@ var (
 // errors.Is(err, ErrLiteralSecret) — must exit 3 (AC-0.9).
 func (c *Config) Validate() error {
 	var errs []error
+	errs = append(errs, validateDenyCatalogue(c.Settings.DenyRules))
 	errs = append(errs, c.validateJudge()...)
 	errs = append(errs, c.Standards.validate()...)
 	if _, err := NormalizeTeamSource(c.Settings.TeamSource); c.Settings.TeamSource != "" && err != nil {
@@ -153,6 +157,10 @@ func (c *Config) Validate() error {
 	if s.ArchiveRetainDays < MinArchiveRetainDays || s.ArchiveRetainDays > MaxArchiveRetainDays {
 		errs = append(errs, fmt.Errorf("settings.archive_retain_days: %d is out of range; must be between %d and %d",
 			s.ArchiveRetainDays, MinArchiveRetainDays, MaxArchiveRetainDays))
+	}
+	if s.PayloadRetainDays < MinPayloadRetainDays || s.PayloadRetainDays > MaxPayloadRetainDays {
+		errs = append(errs, fmt.Errorf("settings.payload_retain_days: %d is out of range; must be between %d and %d",
+			s.PayloadRetainDays, MinPayloadRetainDays, MaxPayloadRetainDays))
 	}
 	if s.AttachmentMaxImageBytes < MinAttachmentBytes || s.AttachmentMaxImageBytes > MaxAttachmentBytes {
 		errs = append(errs, fmt.Errorf("settings.attachment_max_image_bytes: %d is out of range; must be between %d and %d",

@@ -55,6 +55,7 @@ type planRetained struct {
 	Questions []agentresult.Question
 	Request   *graphexec.PlanStoryRequest
 	Set       *agentresult.PlanStorySet
+	Whole     *agentresult.PlanStoryPlan
 	Result    agentresult.Result
 }
 
@@ -114,19 +115,26 @@ func planRetainedFrom(response string, result agentresult.Result) (planRetained,
 		return planRetained{}, errors.New("retained result carries no Plan payload")
 	}
 	out := planRetained{Response: response, Comment: result.Comment, Questions: result.Questions, Result: result}
+	branches := 0
+	for _, present := range []bool{plan.StoryRequest != nil, plan.StorySet != nil, plan.StoryPlan != nil} {
+		if present {
+			branches++
+		}
+	}
 	switch response {
 	case "ask":
-		if result.Outcome != "incomplete" || plan.StoryRequest != nil || plan.StorySet != nil {
+		if result.Outcome != "incomplete" || branches != 0 {
 			return planRetained{}, errors.New("retained ask carries a story branch or is not incomplete")
 		}
 	case "done":
-		if result.Outcome == "completed" && len(result.Questions) == 0 && result.Comment != "" && plan.StoryRequest == nil && plan.StorySet == nil {
+		if result.Outcome == "completed" && len(result.Questions) == 0 && result.Comment != "" && branches == 0 {
 			out.Response = "answer"
 			return out, nil
 		}
-		if result.Outcome != "completed" || (plan.StoryRequest == nil) == (plan.StorySet == nil) {
+		if result.Outcome != "completed" || branches != 1 {
 			return planRetained{}, errors.New("retained done is not completed with exactly one story branch")
 		}
+		out.Whole = plan.StoryPlan
 		if plan.StoryRequest != nil {
 			effect := plan.StoryRequest.Effect()
 			out.Request = &effect

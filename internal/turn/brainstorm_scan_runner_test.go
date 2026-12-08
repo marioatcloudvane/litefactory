@@ -19,7 +19,6 @@ import (
 	"github.com/cloudvane/litefactory/internal/gittest"
 	"github.com/cloudvane/litefactory/internal/store"
 	"github.com/cloudvane/litefactory/internal/submission"
-	"github.com/cloudvane/litefactory/internal/testutil"
 )
 
 func brainstormTestTeam() brainstorm.TeamCapture {
@@ -116,14 +115,7 @@ func strconvQuote(s string) string {
 func TestBrainstormScanRunnerReadOnlyRunAndReceiptRecovery(t *testing.T) {
 	runCtx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
-	root, err := os.MkdirTemp(testutil.ShortTempRoot(), "lf-bscan-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(root) })
-	if root, err = filepath.EvalSymlinks(root); err != nil {
-		t.Fatal(err)
-	}
+	root := advisoryTestHome(t)
 	db, err := store.Open(t.Context(), filepath.Join(root, "scan.db"))
 	if err != nil {
 		t.Fatal(err)

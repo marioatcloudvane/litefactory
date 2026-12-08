@@ -1,0 +1,14 @@
+=== RUN   TestPlanDiscussionDaemon_RefusalsAreVisible
+=== RUN   TestPlanDiscussionDaemon_RefusalsAreVisible/held
+=== RUN   TestPlanDiscussionDaemon_RefusalsAreVisible/stale
+=== RUN   TestPlanDiscussionDaemon_RefusalsAreVisible/closed
+=== RUN   TestPlanDiscussionDaemon_RefusalsAreVisible/retired
+=== RUN   TestPlanDiscussionDaemon_RefusalsAreVisible/blocked_upstream
+--- PASS: TestPlanDiscussionDaemon_RefusalsAreVisible (0.21s)
+    --- PASS: TestPlanDiscussionDaemon_RefusalsAreVisible/held (0.06s)
+    --- PASS: TestPlanDiscussionDaemon_RefusalsAreVisible/stale (0.04s)
+    --- PASS: TestPlanDiscussionDaemon_RefusalsAreVisible/closed (0.03s)
+    --- PASS: TestPlanDiscussionDaemon_RefusalsAreVisible/retired (0.04s)
+    --- PASS: TestPlanDiscussionDaemon_RefusalsAreVisible/blocked_upstream (0.04s)
+PASS
+ok  	github.com/cloudvane/litefactory/internal/daemon	1.505s

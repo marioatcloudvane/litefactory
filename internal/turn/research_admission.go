@@ -38,7 +38,7 @@ func WorkflowSpecs(policy WorkflowPolicy) (graphexec.Registry, error) {
 		}
 	}
 	for _, spec := range []graphexec.ActionSpec{
-		{Name: ResearchAgentAction, Mode: policy.Mode, Workflow: policy.Workflow, Outcomes: agentOutcomes(policy), Attributes: graphexec.AgentAttributes()},
+		{Name: ResearchAgentAction, Agent: true, Mode: policy.Mode, Workflow: policy.Workflow, Outcomes: agentOutcomes(policy), Attributes: graphexec.AgentAttributes()},
 		graphexec.ControlSpec(graphexec.ResearchLoopAction, policy.Control),
 		graphexec.ControlSpec(graphexec.ResearchIfAction, policy.Control), comments, asks,
 	} {
@@ -138,20 +138,22 @@ func resumeResearchDispatch(ctx context.Context, opts Options, req Request, resu
 	if opts.ResearchDriver == nil {
 		return result, errors.New("research graph dispatch requires the application graph driver")
 	}
+	specs, err := ResearchSpecs()
+	if err != nil {
+		return result, err
+	}
+	// The capture comes first: entering the next node may move the instance
+	// onto the installed graph.
+	definition, err := capturedWorkflow(ctx, opts, req, agent.WorkflowResearch, specs)
+	if err != nil {
+		return result, fmt.Errorf("capture research workflow: %w", err)
+	}
 	instance, err := opts.DB.LatestResearchInstance(ctx, req.SessionID)
 	if err != nil {
 		return result, fmt.Errorf("resume research dispatch: %w", err)
 	}
 	if instance.Status != store.GraphRunning {
 		return result, errors.New("research graph dispatch targets an instance that is no longer running")
-	}
-	specs, err := ResearchSpecs()
-	if err != nil {
-		return result, err
-	}
-	definition, err := capturedWorkflow(ctx, opts, req, agent.WorkflowResearch, specs)
-	if err != nil {
-		return result, fmt.Errorf("capture research workflow: %w", err)
 	}
 	saved, err := opts.DB.WorkflowCaptureForAdmission(ctx, req.SessionID, req.Trigger.CommentID, "research")
 	if err != nil {

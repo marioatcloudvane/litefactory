@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"unicode"
@@ -31,6 +32,14 @@ func (rt *implementRuntime) bind(ctx context.Context, opts Options, _ ActivityRe
 	}
 	if feature.State != "implementing" {
 		return ImplementAuthority{}, errors.New("managed stories are not approved for implementation")
+	}
+	// Story workers read the approved rows, so they get the tracker's text too.
+	note, err := adoptTrackerStories(ctx, opts, rt.parentRef, feature)
+	if err != nil {
+		return ImplementAuthority{}, err
+	}
+	if note != "" && opts.Logger != nil {
+		opts.Logger.Info("implement adopted tracker story text", slog.String("parent", parent), slog.String("note", note))
 	}
 	revisions, err := opts.DB.ListApprovedStoryRevisions(ctx, parent, feature.Generation)
 	if err != nil {

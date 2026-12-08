@@ -502,6 +502,14 @@ func validateReviewNode(role string) string {
 	return "review:validate-" + role
 }
 
+// validateNodeStep returns the declared graph step whose deny groups apply to
+// a captured read-only node. A step that starts agents itself captures each
+// role as "<step>:<role>"; the role takes the step's deny groups.
+func validateNodeStep(profile *graphexec.Profile, nodeName string) (graphexec.Node, bool) {
+	step, _, _ := strings.Cut(nodeName, ":")
+	return profile.Node(step)
+}
+
 // Run starts the reviewer and returns its retained result.
 func (r *validateReviewers) Run(ctx context.Context, vr ValidateReviewRequest) (out *agentresult.Result, err error) {
 	r.mu.Lock()
@@ -605,6 +613,14 @@ func (r *validateReviewers) runReadOnlyNode(ctx context.Context, l validateNodeL
 		Permissions:    requestPermissions(nodeReq),
 		Invocation:     agent.InvocationResearchNode,
 		Graph:          &agent.GraphInvocation{InstanceID: l.InstanceID, AttemptID: l.NodeAttemptID, RunID: run.ID, Node: nodeName},
+	}
+	node, exists := validateNodeStep(r.definition.Profile, nodeName)
+	if !exists {
+		return nil, fmt.Errorf("selected deny groups: unknown graph node %q", nodeName)
+	}
+	request.DenyPolicy, err = resolveAttemptDeny(opts, r.definition.Profile.Attrs[graphexec.DenyAttribute], node.Attrs[graphexec.DenyAttribute], nodeName)
+	if err != nil {
+		return nil, err
 	}
 	ownerGuidance, err := opts.DB.OwnerGuidanceForRun(ctx, run.ID)
 	if err != nil {

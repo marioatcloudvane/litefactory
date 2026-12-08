@@ -333,6 +333,9 @@ func (d *Daemon) Tick(ctx context.Context) (result TickResult, err error) {
 	}
 	if lowDisk {
 		d.deferRest(ctx, queues, &result)
+		if err := d.holdGraphStepsForDisk(ctx, startedAt); err != nil {
+			return result, err
+		}
 	} else {
 		d.dispatch(ctx, queues, startedAt, &result)
 		// Owed graph work goes last. An owner is waiting on a comment; nobody is
@@ -1231,6 +1234,9 @@ type task struct {
 	queue []github.Comment
 	// reportDebt records a consumed comment whose report post is still owed.
 	reportDebt bool
+	// inputQueued records that this turn left an owner comment queued until
+	// the workflow asks its next question, holding the session (#1550).
+	inputQueued bool
 	// batchedThrough is the last comment a batched owner answer took in.
 	batchedThrough          int64
 	implementTimeoutResumed bool
@@ -1726,6 +1732,10 @@ func (d *Daemon) materialise(ctx context.Context, c *candidate, tickAt time.Time
 			return nil, fmt.Errorf("retire polling backlog for closed %s#%d: %w",
 				c.forgeRepo, c.session.IssueNumber, err)
 		}
+		if d.retainedClosed == nil {
+			d.retainedClosed = make(map[int64]bool)
+		}
+		d.retainedClosed[c.session.ID] = true
 		// Clearing the backlog flag retires the listing-driven axis only. The
 		// managed registry re-queues this parent on the next tick whatever the
 		// flag says, so the read that just established the closure is also
@@ -1742,6 +1752,9 @@ func (d *Daemon) materialise(ctx context.Context, c *candidate, tickAt time.Time
 				return nil, err
 			}
 		}
+	}
+	if issue.State == github.StateOpen {
+		delete(d.retainedClosed, c.session.ID)
 	}
 	if issue.State != github.StateOpen {
 		c.log.DebugContext(ctx, "a task that still needs a poll is no longer open; nothing runs",
@@ -1800,6 +1813,11 @@ func (d *Daemon) work(ctx context.Context, t *task) {
 	ctx = github.WithRequestObserver(ctx, counts.observe)
 	defer d.discoverySummary(ctx, "worker", counts)
 	clean := false
+	defer func() {
+		if !t.inputQueued {
+			d.queuedInput.clear(t.session.ID)
+		}
+	}()
 	if t.standing {
 		// Dispatched without a backlog flag: any exit short of a clean drain
 		// left input or work behind, and the flag is what brings it back.
@@ -2267,7 +2285,11 @@ func (d *Daemon) drain(ctx context.Context, t *task, watermark int64) (bool, err
 			continue
 		}
 		t.queue = comments[i:]
+		queuedBefore := t.inputQueued
+		t.inputQueued = false
 		err := d.handleComment(ctx, t, c)
+		queuedHere := t.inputQueued
+		t.inputQueued = queuedBefore || queuedHere
 		t.queue = nil
 		if err != nil {
 			return false, err
@@ -2284,6 +2306,13 @@ func (d *Daemon) drain(ctx context.Context, t *task, watermark int64) (bool, err
 			}
 		}
 		if !consumed {
+			// A held owner comment must not hold the owner's /doctor behind it:
+			// the Doctor is how a wedged task is repaired (#1567).
+			if queuedHere {
+				if err := d.startDoctorAheadOfQueue(ctx, t, comments[i+1:]); err != nil {
+					return false, err
+				}
+			}
 			t.log.DebugContext(ctx, "comment was not consumed; stopping this task's queue here so a "+
 				"later tick retries it. Processing the comments after it would advance the watermark past this one",
 				slog.Int64("comment_id", c.ID))
@@ -2506,6 +2535,13 @@ func (d *Daemon) handleComment(ctx context.Context, t *task, c github.Comment) e
 	// any occupied-wait/no-next-step refusal can advance the comment cursor.
 	if fields := strings.Fields(c.Body); len(fields) > 0 && fields[0] == "/guide" {
 		return d.handleOwnerGuide(ctx, t, c)
+	}
+	if ahead, err := d.doctorStartedAhead(ctx, t, c); err != nil || ahead {
+		if ahead {
+			d.commentFate(ctx, t, c.ID, fateIgnored, "ignored, its Doctor already started ahead of the queue")
+			_, err = d.reporter.Consume(ctx, t.session.ID, c.ID)
+		}
+		return d.leave(ctx, t, log, "could not consume a /doctor whose Doctor already started", err)
 	}
 	if commandForCode.Kind == turn.KindFreeText {
 		retained, err := d.retainOrdinaryOwnerInput(ctx, t, c)
@@ -2939,10 +2975,17 @@ func (d *Daemon) run(
 		}
 		// Every owner comment written since the last question answers it as one
 		// batch; comments that arrive while the workflow is busy stay queued.
+		// Read before the claim, so a change racing it still differs from the
+		// held state and releases the hold on the next tick (#1550).
+		admission, admissionErr := d.db.GraphReplyAdmissionState(ctx, t.session.ID)
 		var err error
 		if trigger, err = d.claimGraphReply(ctx, t, trigger, string(mode)); err != nil {
 			if ownerInputQueued(trigger, err) {
 				log.InfoContext(ctx, "owner comment queued until the workflow asks its next question", slog.Any("reason", err))
+				if admissionErr == nil {
+					d.queuedInput.hold(t.session.ID, admission, t.issue.UpdatedAt, t.tickAt)
+					t.inputQueued = true
+				}
 				return d.leave(ctx, t, log, "owner comment queued while the workflow is busy", &recoveryPending{err})
 			}
 			return d.leave(ctx, t, log, "owner reply admission failed", err)
@@ -3144,11 +3187,13 @@ func (d *Daemon) completeTurn(ctx context.Context, t *task, trigger turn.Trigger
 		return d.leave(ctx, t, log, "the turn could not be reported", d.orphaned(ctx, log, posted, err))
 	}
 	if mode.Valid() && len(d.classifiers) > 0 && t.continuation == nil {
-		if err := d.db.MarkModeCleanupPending(ctx, t.session.ID, trigger.CommentID); err != nil {
+		// A standalone Bug or Doctor turn records no mode journal: nothing to retire.
+		if err := d.db.MarkModeCleanupPending(ctx, t.session.ID, trigger.CommentID); err != nil && !errors.Is(err, store.ErrNotFound) {
 			return err
-		}
-		if err := d.db.DeleteModeSelection(ctx, t.session.ID, trigger.CommentID); err != nil {
-			return err
+		} else if err == nil {
+			if err := d.db.DeleteModeSelection(ctx, t.session.ID, trigger.CommentID); err != nil {
+				return err
+			}
 		}
 	}
 	if t.continuation != nil && turnResult.Run.ID == 0 {
@@ -3478,8 +3523,9 @@ func providerRateLimited(err error) bool {
 }
 
 // lowDisk reports whether free space on the daemon volume is below the
-// configured threshold and logs the shortage. An unreadable volume does not
-// hold work: the guard prevents a full disk, it does not gate on probes.
+// configured threshold after the factory Go build cache was cleaned; the
+// shortage is logged once per incident (readFreeDisk). An unreadable volume
+// does not hold work: the guard prevents a full disk, it does not gate on probes.
 func (d *Daemon) lowDisk(ctx context.Context) bool {
 	if d.minFreeDiskBytes == 0 || d.diskPath == "" {
 		return false
@@ -3490,14 +3536,30 @@ func (d *Daemon) lowDisk(ctx context.Context) bool {
 	d.diskObservation.mu.Lock()
 	free := *d.diskObservation.value.FreeBytes
 	d.diskObservation.mu.Unlock()
-	d.log.WarnContext(ctx, "free disk space below threshold; no run starts until space is freed",
-		slog.String("path", d.diskPath),
-		slog.Uint64("free_bytes", free),
-		slog.Uint64("required_bytes", d.minFreeDiskBytes))
 	held := fmt.Sprintf("New runs wait: free disk %.1f GiB is below the %d GiB minimum.",
 		float64(free)/(1<<30), d.minFreeDiskBytes>>30)
 	d.runsHeld.Store(&held)
 	return true
+}
+
+// queuedInputHeld reports a session whose queued owner comment still cannot be
+// admitted: nothing new reached the issue — only standing sources brought it,
+// or a listing re-saw it at the update time it had when the comment was queued
+// — and the workflow state its reply admission depends on has not changed.
+// Anything else releases the hold, and an unreadable state never holds.
+func (d *Daemon) queuedInputHeld(ctx context.Context, c *candidate, at time.Time) bool {
+	held, ok := d.queuedInput.held(c.session.ID, at)
+	if !ok {
+		return false
+	}
+	unchanged := c.standingOnly() || (c.resolved && !held.updated.IsZero() && c.issue.UpdatedAt.Equal(held.updated))
+	if unchanged {
+		if state, err := d.db.GraphReplyAdmissionState(ctx, c.session.ID); err == nil && state == held.state {
+			return true
+		}
+	}
+	d.queuedInput.clear(c.session.ID)
+	return false
 }
 
 // candidateHold contains only the metadata defining an observed admission hold.
@@ -3516,6 +3578,8 @@ func (d *Daemon) observeCandidateHold(ctx context.Context, c *candidate, at time
 		hold = candidateHold{kind: "report-recovery", key: row.Key, state: row.State, nextAt: row.NextAt}
 	} else if row, held := d.prepFailures.hold(c.session.ID, at); held {
 		hold = candidateHold{kind: "preparation", reason: row.Reason, nextAt: row.NextAt}
+	} else if d.queuedInputHeld(ctx, c, at) {
+		hold = candidateHold{kind: "queued-owner-input", reason: "owner comment queued until the workflow asks its next question"}
 	} else {
 		delete(d.holdDiagnostics, c.session.ID)
 		return false

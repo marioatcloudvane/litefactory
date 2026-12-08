@@ -434,6 +434,14 @@ litefactory task retire
 
 Shows, without deleting anything, what automatic cleanup would keep or remove for each registered task's worktrees and branches. It fetches fresh remote refs and checks each issue directly, so it needs the bot credential (exit `3` without it). No flags.
 
+### `db slim`
+
+```text
+litefactory db slim
+```
+
+One-off maintenance for a stopped daemon (exit `3` while the daemon holds its lock). Moves repeated Plan history drafts and launch captures into shared blobs, drops duplicate waiver request copies, thins judge and waiver evidence of tasks closed and retired longer than `settings.payload_retain_days`, then runs `VACUUM` and prints the size before and after. Meter records are not touched. See [Cleanup](../operations/cleanup.md#one-off-slimming-daemon-stopped). No flags.
+
 ## Repository access grants
 
 Access grants record, as plain text, what a person may do in a project. The text is stored exactly as you write it. Each request from the person is checked against it before anything runs; see [Grantee access](../project-connections.md#grantee-access). Only the owner can run these commands from the local CLI. `<project-id>` is the id shown by `repo list`. The person must be a GitHub or Linear user matching the project's ticket connection.
