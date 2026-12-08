@@ -82,6 +82,15 @@ remote_connector:
   cookie_secret: {env: ""}
   allowed_origins: []
 
+test_env:
+  # Postgres template databases and warm copies for tests. The admin URL of a
+  # dedicated test server is read from the environment variable named here,
+  # never written in this file.
+  postgres_url_env: %q
+  pool_size: %d # warm copies per template; valid range: %d..%d
+  disk_bound_mb: %d # total size of test databases in MiB, 0 means no bound; valid range: %d..%d
+  lease_ttl_minutes: %d # a lease held longer is treated as leaked; valid range: %d..%d
+
 # Optional shared manual advisory settings. Empty model uses the provider flagship tier.
 # judge:
 #   agent: other # claude, codex, other; omitted uses the task provider
@@ -210,6 +219,10 @@ tool_profiles:
 		d.ValidateMode.AutoStart,
 		d.Webhook.Listen,
 		d.Webhook.PublicURL,
+		d.TestEnv.PostgresURLEnv,
+		d.TestEnv.PoolSize, MinTestEnvPoolSize, MaxTestEnvPoolSize,
+		d.TestEnv.DiskBoundMB, MinTestEnvDiskBoundMB, MaxTestEnvDiskBoundMB,
+		d.TestEnv.LeaseTTLMinutes, MinTestEnvLeaseTTLMinutes, MaxTestEnvLeaseTTLMinutes,
 		d.Settings.WorkerTimeoutSeconds,
 		d.Settings.TeamSource,
 		d.Settings.PollIntervalMinutes, MinPollIntervalMinutes, MaxPollIntervalMinutes,

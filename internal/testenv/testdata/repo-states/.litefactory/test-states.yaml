@@ -1,0 +1,23 @@
+version: 1
+migrations: db/migrations
+auth_config: config/auth.yaml
+states:
+  fresh:
+    seed: 'LF_TESTENV_HELPER=seed "$LF_TESTENV_FIXTURE_BIN" fresh'
+    inputs: [seeds/fresh.sql]
+    health:
+      - name: migrations-at-head
+        run: 'LF_TESTENV_HELPER=health "$LF_TESTENV_FIXTURE_BIN" migrations-at-head'
+  initialized:
+    seed: 'LF_TESTENV_HELPER=seed "$LF_TESTENV_FIXTURE_BIN" initialized'
+    inputs: [seeds/initialized.sql]
+    health:
+      - name: migrations-at-head
+        run: 'LF_TESTENV_HELPER=health "$LF_TESTENV_FIXTURE_BIN" migrations-at-head'
+      - name: admin-present
+        run: 'LF_TESTENV_HELPER=health "$LF_TESTENV_FIXTURE_BIN" admin-present'
+    app:
+      start: 'exec env LF_TESTENV_HELPER=app "$LF_TESTENV_FIXTURE_BIN" app'
+      ready_path: /healthz
+    tokens:
+      owner: tok-owner-secret-123

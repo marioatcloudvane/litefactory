@@ -124,6 +124,7 @@ func (c *Config) Validate() error {
 	}
 	errs = append(errs, c.Webhook.validate()...)
 	errs = append(errs, c.RemoteConnector.Validate())
+	errs = append(errs, c.TestEnv.validate()...)
 	errs = append(errs, c.validateChat()...)
 	errs = append(errs, c.validateAlerts()...)
 	s := &c.Settings

@@ -59,6 +59,8 @@ type Config struct {
 	Webhook Webhook `yaml:"webhook"`
 	// RemoteConnector is the disabled-by-default remote read boundary.
 	RemoteConnector RemoteConnector `yaml:"remote_connector"`
+	// TestEnv configures the Postgres test-environment service.
+	TestEnv TestEnv `yaml:"test_env"`
 
 	Providers Providers `yaml:"providers"`
 	// Tiers is the litefactory-owned tier→model table (US-6). See [Tiers].
@@ -394,6 +396,7 @@ func Defaults() Config {
 		Alerts:          DefaultAlerts(),
 		Webhook:         Webhook{Listen: DefaultWebhookListen},
 		RemoteConnector: DefaultRemoteConnector(),
+		TestEnv:         DefaultTestEnv(),
 		Settings: Settings{
 			DenyRules:            denypolicy.Catalogue{},
 			WorkerTimeoutSeconds: DefaultWorkerTimeoutSeconds,
