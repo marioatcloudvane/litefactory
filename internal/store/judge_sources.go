@@ -88,6 +88,16 @@ func judgeSubstantive(raw []byte, mode string) bool {
 	if json.Unmarshal(payload["storyrequest"], &request) == nil && strings.TrimSpace(request.Draft.Name) != "" && strings.TrimSpace(request.Draft.UserStory.Want) != "" {
 		return true
 	}
+	var plan struct {
+		Stories []planbrief.PlanDraft `json:"stories"`
+	}
+	if json.Unmarshal(payload["storyplan"], &plan) == nil {
+		for _, story := range plan.Stories {
+			if strings.TrimSpace(story.Name) != "" && strings.TrimSpace(story.UserStory.Want) != "" {
+				return true
+			}
+		}
+	}
 	var set struct {
 		Entries []struct {
 			Name   string `json:"name"`
