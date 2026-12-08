@@ -25,8 +25,17 @@ Each story draft:
 - in_scope quotes or restates what the owner asked for; not_in_scope says where it stops.
 - architecture.general: the few decisions that matter, reuse first. No option lists.
 - criteria: three or four, ids `AC-001`, `AC-002`, …, each observable, with a proof method.
+  Mark (Auto) every criterion a planned test can prove: its text ends with `(Auto)`
+  and its proof_method starts with `(Auto)` and says how (integration, e2e or
+  Playwright through the UI). Mark the rest (Manual). The test manager's entries
+  name the criteria they cover.
 - tasks: about four, ids `T-001`, …, each naming its criterion ids and an authorized owner role.
 - no questions inside the draft.
 
+Test plan: you do not write it. Right after you, the test manager adds a
+`tests` list to each story and the parent `test_plan`, without
+changing your stories. The owner approves both with the same `/approve`.
+
 Revisions: when the owner replies, return the complete plan again with their change
-folded in. Keep settled stories as they were so the owner sees only what changed.
+folded in. Keep settled stories as they were so the owner sees only what changed. The test
+manager then writes a new test plan for the revised plan.

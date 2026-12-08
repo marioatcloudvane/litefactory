@@ -1,6 +1,7 @@
 package planbrief
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -13,6 +14,8 @@ type PlanWhole struct {
 	// Revision identifies the exact proposed plan.
 	Revision string      `json:"revision"`
 	Stories  []PlanDraft `json:"stories"`
+	// TestPlan is the plan's parent test-plan section; nil when the plan has none.
+	TestPlan *PlanTestPlan `json:"test_plan,omitempty"`
 	// Published is the revision whose review was last posted on the parent; only
 	// that revision can be approved.
 	Published string `json:"published,omitempty"`
@@ -27,11 +30,16 @@ var (
 	ErrPlanWholeNoReview = errors.New("no plan is waiting for your approval right now")
 )
 
-// PlanWholeRevision derives a plan's revision from its content.
-func PlanWholeRevision(stories []PlanDraft) string {
+// PlanWholeRevision derives a plan's revision from its content. A plan without
+// a test plan keeps the revision it had before test plans existed.
+func PlanWholeRevision(stories []PlanDraft, testPlan *PlanTestPlan) string {
 	revs := make([]string, len(stories))
 	for i, d := range stories {
 		revs[i] = d.Revision()
+	}
+	if testPlan != nil {
+		raw, _ := json.Marshal(testPlan)
+		revs = append(revs, "test_plan:"+string(raw))
 	}
 	return planHash(revs)
 }
@@ -74,18 +82,18 @@ func (s *PlanState) WholeOpen() bool {
 
 // ProposeWhole records a proposed plan. A changed plan gets a new revision and
 // needs a new approval; the same plan again changes nothing.
-func (s *PlanState) ProposeWhole(stories []PlanDraft) (revision string, changed bool, err error) {
+func (s *PlanState) ProposeWhole(stories []PlanDraft, testPlan *PlanTestPlan) (revision string, changed bool, err error) {
 	if s.Whole != nil && s.Whole.Approved != "" {
 		return "", false, ErrPlanWholeLocked
 	}
 	if !s.WholeOpen() {
 		return "", false, ErrPlanWholeHasScope
 	}
-	revision = PlanWholeRevision(stories)
+	revision = PlanWholeRevision(stories, testPlan)
 	if s.Whole != nil && s.Whole.Revision == revision {
 		return revision, false, nil
 	}
-	s.Whole = &PlanWhole{Revision: revision, Stories: slices.Clone(stories)}
+	s.Whole = &PlanWhole{Revision: revision, Stories: slices.Clone(stories), TestPlan: testPlan}
 	s.StorySet = nil
 	return revision, true, nil
 }

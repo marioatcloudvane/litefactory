@@ -366,6 +366,16 @@ func planVisibleFor(d planbrief.PlanDraft, cut int, linear bool) string {
 			fmt.Fprintf(&b, "- %s\n", q(v))
 		}
 	}
+	if len(d.Tests) > 0 {
+		b.WriteString("\n# Test plan\n\n")
+		for _, t := range d.Tests {
+			fmt.Fprintf(&b, "- %s · %s · state %s · proves: %s · covers %s", storyTextFor(t.ID, linear), storyTextFor(t.Kind, linear), q(t.State), q(t.Proves), storyListFor(t.Covers, linear))
+			if strings.TrimSpace(t.Notes) != "" {
+				fmt.Fprintf(&b, " · notes: %s", q(t.Notes))
+			}
+			b.WriteString("\n")
+		}
+	}
 	return b.String()
 }
 

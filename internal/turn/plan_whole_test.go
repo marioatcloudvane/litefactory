@@ -31,7 +31,9 @@ func wholeDraft(key, name string, deps ...string) planbrief.PlanDraft {
 }
 
 // wholeFlowFixture is a graph Plan session with an empty scope whose fake plan
-// agent proposes plans[n] on its n-th call (repeating the last one).
+// agent proposes plans[n] on its n-th call (repeating the last one). Its test
+// step answers with the plan agent's latest stories; calls counts plan agent
+// calls only.
 func wholeFlowFixture(t *testing.T, plans [][]planbrief.PlanDraft) (*fixture, *graphPlanHTTP, Request, *fakeForge, *int) {
 	t.Helper()
 	calls := 0
@@ -39,8 +41,10 @@ func wholeFlowFixture(t *testing.T, plans [][]planbrief.PlanDraft) (*fixture, *g
 		if !strings.Contains(req.Prompt, "Factory-selected stage: plan;") {
 			t.Fatalf("a staged Plan role ran for a parent without stories:\n%s", req.Prompt)
 		}
-		calls++
-		stories := plans[min(calls, len(plans))-1]
+		if req.Graph == nil || req.Graph.Node != "plan_test" {
+			calls++
+		}
+		stories := plans[min(max(calls, 1), len(plans))-1]
 		result := ar.Result{Outcome: "completed", Comment: "One story per requested outcome.", Payload: ar.Payload{Plan: &ar.Plan{StoryPlan: &ar.PlanStoryPlan{Stories: stories}}}}
 		envelope, err := json.Marshal(ar.ResearchNode{Version: 1, Response: "done", Result: result})
 		mustProgress(t, err)
@@ -163,7 +167,7 @@ func TestPlanWhole_InFlightStagedTaskKeepsItsStages(t *testing.T) {
 	if pick.Stage == planWholeStage {
 		t.Fatalf("staged parent picked %+v", pick)
 	}
-	if _, _, err = staged.ProposeWhole([]planbrief.PlanDraft{wholeDraft("story-001", "Export")}); err == nil {
+	if _, _, err = staged.ProposeWhole([]planbrief.PlanDraft{wholeDraft("story-001", "Export")}, nil); err == nil {
 		t.Fatal("a whole plan replaced in-flight stories")
 	}
 	empty, err := pickPlanStep(planbrief.PlanState{SharedRevision: "initial"}, "", nil)
