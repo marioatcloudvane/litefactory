@@ -34,31 +34,74 @@ const (
 	uiFixtureTest     = "test_page_lists_its_copy_and_passes_design_checks"
 )
 
+// uiRequiredEnv turns a missing UI toolchain from a skip into a failure.
+const uiRequiredEnv = "LF_UI_FIXTURE_REQUIRED"
+
 var (
 	uiToolchainOnce    sync.Once
+	uiToolchainDir     string
 	uiToolchainMissing string
 )
 
-// requireUIToolchain skips the test unless python3 with fastapi, uvicorn,
-// pytest and playwright is present; LF_UI_FIXTURE_REQUIRED=1 turns the skip
-// into a failure. A missing Chromium shows up as a red first suite instead.
+// uiPythonModules are the modules the UI fixture's app and Playwright test import.
+const uiPythonModules = "import fastapi, uvicorn, pytest, playwright"
+
+// uiPythonCandidates lists the python3 interpreters to try, in order: the one
+// LF_UI_FIXTURE_PYTHON names, every python3 on PATH, then the usual install
+// places. A factory host may put a system python3 without the packages first.
+func uiPythonCandidates() []string {
+	var out []string
+	if p := os.Getenv("LF_UI_FIXTURE_PYTHON"); p != "" {
+		out = append(out, p)
+	}
+	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		if dir != "" {
+			out = append(out, filepath.Join(dir, "python3"))
+		}
+	}
+	return append(out, "/usr/local/bin/python3", "/opt/homebrew/bin/python3")
+}
+
+// requireUIToolchain finds a python3 with fastapi, uvicorn, pytest and
+// playwright and puts its directory first on PATH, so the fixture's
+// commands, which call python3, use it. Without one the test skips, unless
+// LF_UI_FIXTURE_REQUIRED=1 asks the run to fail instead. It changes PATH, so
+// a test calling it must not be parallel.
 func requireUIToolchain(t *testing.T) {
 	t.Helper()
 	uiToolchainOnce.Do(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-		defer cancel()
-		out, err := exec.CommandContext(ctx, "python3", "-c", "import fastapi, uvicorn, pytest, playwright").CombinedOutput()
-		if err != nil {
-			uiToolchainMissing = fmt.Sprintf("python3 with fastapi, uvicorn, pytest and playwright is missing: %v: %s", err, clipText(strings.TrimSpace(string(out)), 400))
+		var tried []string
+		seen := map[string]bool{}
+		for _, py := range uiPythonCandidates() {
+			if seen[py] {
+				continue
+			}
+			seen[py] = true
+			if info, err := os.Stat(py); err != nil || info.IsDir() {
+				continue
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			out, err := exec.CommandContext(ctx, py, "-c", uiPythonModules).CombinedOutput()
+			cancel()
+			if err == nil {
+				uiToolchainDir = filepath.Dir(py)
+				return
+			}
+			lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+			tried = append(tried, py+": "+lines[len(lines)-1])
+		}
+		uiToolchainMissing = "a python3 with fastapi, uvicorn, pytest and playwright; tried " + strings.Join(tried, "; ")
+		if len(tried) == 0 {
+			uiToolchainMissing = "a python3 with fastapi, uvicorn, pytest and playwright; none found on PATH"
 		}
 	})
-	if uiToolchainMissing == "" {
-		return
+	if uiToolchainMissing != "" {
+		if os.Getenv(uiRequiredEnv) == "1" {
+			t.Fatalf("the UI fixture needs %s", uiToolchainMissing)
+		}
+		t.Skipf("the UI fixture needs %s; set %s=1 to fail instead", uiToolchainMissing, uiRequiredEnv)
 	}
-	if os.Getenv("LF_UI_FIXTURE_REQUIRED") == "1" {
-		t.Fatal(uiToolchainMissing)
-	}
-	t.Skip(uiToolchainMissing)
+	t.Setenv("PATH", uiToolchainDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
 // uiFixtureFiles reads every file of the UI fixture by slash path, the
