@@ -44,7 +44,9 @@ const (
 )
 
 func TestMain(m *testing.M) {
-	if mode := os.Getenv(helperEnv); mode != "" {
+	if mode := os.Getenv(helperEnv); mode == "cli" {
+		os.Exit(runCLIShim(os.Args[1:]))
+	} else if mode != "" {
 		os.Exit(runFixtureHelper(mode, os.Args[1:]))
 	}
 	bin, err := os.Executable()

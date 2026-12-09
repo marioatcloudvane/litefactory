@@ -6,6 +6,7 @@ resources:
   - react-typescript-vite.md
   - supported-versions.md
   - conftest-template.md
+  - playwright.md
 ---
 Apply python-fastapi.md to backend work, react-typescript-vite.md to frontend work and supported-versions.md for project toolchains and admitted hosts. Preserve the repository's own constraints. This skill grants no tools or authority.
 
@@ -33,3 +34,7 @@ The test engineer writes the tests, the story workers write product code only, a
   - `LF_JUNIT_XML`: write JUnit XML there, `--junitxml="$LF_JUNIT_XML"`.
   - `LF_TEST_SELECT`: run only the selected tests, `-k "$LF_TEST_SELECT"` (for example `-k "tp_010 or tp_011"`). A story worker runs its planned tests this way.
 - pytest-randomly and pytest-xdist must be in the repository's test dependencies. Those are product files, so the test engineer does not add them: when one is missing, it says so in its result.
+
+# Playwright tests (repositories with a screen)
+
+The test engineer writes a Playwright test for every test plan entry of kind `playwright` and for any story that touches a screen, where the app serves pages, as playwright.md describes: same named state, environment pool and descriptor as the integration tests (`TEST_BASE_URL`, `TEST_DATABASE_URL`), and the design checks (user flow, screenshots at fixed viewports, layout guards, accessibility scan, console errors).

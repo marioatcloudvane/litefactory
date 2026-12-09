@@ -1,0 +1,10 @@
+version: 1
+adopted: true
+migrations: db/migrations
+states:
+  initialized:
+    seed: 'python3 seeds/seed.py'
+    inputs: [seeds/seed.py]
+    app:
+      start: 'exec env PYTHONDONTWRITEBYTECODE=1 python3 -m uvicorn --app-dir . app.main:app --host 127.0.0.1 --port "$PORT"'
+      ready_path: /healthz
