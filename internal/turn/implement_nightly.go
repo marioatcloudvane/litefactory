@@ -49,8 +49,9 @@ type implementNightlyDueOutput struct {
 // nightlyDue decides whether the night's run of the generation is due. Returns
 //
 //	due   no nightly run of the generation started since the latest nightly
-//	      slot, the job itself started before that slot, and the parent's
-//	      feature of this generation is open
+//	      slot, the job itself started before that slot, a suite after a
+//	      story merge already ran, and the parent's feature of this
+//	      generation is open
 //	done  otherwise
 func (s *implementSuite) nightlyDue(ctx context.Context, opts Options, req ActivityRequest) (ActivityResult, error) {
 	if s.rt != nil && s.rt.worker != nil {
@@ -69,6 +70,14 @@ func (s *implementSuite) nightlyDue(ctx context.Context, opts Options, req Activ
 		return ActivityResult{}, err
 	}
 	out := implementNightlyDueOutput{}
+	// Before the first story merge the feature branch holds nothing the
+	// after-merge suite has not seen, so there is nothing to run at night.
+	if _, err := b.DB.LatestImplementSuiteRun(ctx, parent, a.Generation); errors.Is(err, store.ErrNotFound) {
+		out.Reason = "no story of this generation was merged and tested yet"
+		return implementResult("done", out)
+	} else if err != nil {
+		return ActivityResult{}, err
+	}
 	var last time.Time
 	latest, err := b.DB.LatestImplementNightlyRun(ctx, parent, a.Generation)
 	switch {
