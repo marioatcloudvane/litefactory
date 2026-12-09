@@ -17,6 +17,7 @@ import (
 	"github.com/cloudvane/litefactory/internal/git"
 	"github.com/cloudvane/litefactory/internal/graphexec"
 	"github.com/cloudvane/litefactory/internal/store"
+	"github.com/cloudvane/litefactory/internal/testscope"
 )
 
 // ValidateRepairBudgetActivity starts one repair round. Before anything else it
@@ -513,7 +514,6 @@ func isCriteriaFile(name string) bool {
 }
 
 var (
-	testFilePattern   = regexp.MustCompile(`(?i)(_test\.go|(^|/)test_[^/]*\.py|_test\.py|\.(test|spec)\.[a-z]+|(^|/)(tests?|__tests__)/|(^|/)[A-Za-z0-9]*Tests?\.(java|kt|cs)$)`)
 	testMarkerPattern = regexp.MustCompile(`^\s*(func (Test|Benchmark|Fuzz)[A-Za-z0-9_]*\(|def test_|(it|test|describe)\(|@Test\b|\[Fact\]|#\[test\])`)
 	skipPattern       = regexp.MustCompile(`(\.Skip(Now|f)?\(|\.skip\(|\bxit\(|\bxdescribe\(|@pytest\.mark\.skip|pytest\.skip\(|@unittest\.skip|@Disabled\b|@Ignore\b|#\[ignore\])`)
 )
@@ -523,7 +523,7 @@ var (
 func repairChangesTests(diff string) bool {
 	file, removed, added, deleted := "", 0, 0, false
 	flush := func() bool {
-		if file != "" && testFilePattern.MatchString(file) && (deleted || removed > added) {
+		if file != "" && testscope.IsTestPath(file) && (deleted || removed > added) {
 			return true
 		}
 		return false

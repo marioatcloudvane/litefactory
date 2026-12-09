@@ -25,6 +25,13 @@ const maxImplementReason = 2000
 // implementStepFunc adapts a function of this run to an activity handler.
 type implementStepFunc func(context.Context, Options, ActivityRequest) (ActivityResult, error)
 
+// implementStep is one factory step of the Implement graph: its declared action
+// and the handler of this run that executes it.
+type implementStep struct {
+	spec    graphexec.ActionSpec
+	handler implementStepFunc
+}
+
 func (f implementStepFunc) Execute(ctx context.Context, o Options, a ActivityRequest) (ActivityResult, error) {
 	return f(ctx, o, a)
 }
@@ -59,11 +66,7 @@ func (rt *implementRuntime) bindings() (ImplementBindings, error) {
 // worker's. A step of the other path is never reached, because the graph's
 // selector decides the path.
 func (rt *implementRuntime) registerEffects(specs *graphexec.Registry, activities *ActivityRegistry, b ImplementBindings) error {
-	type step struct {
-		spec    graphexec.ActionSpec
-		handler implementStepFunc
-	}
-	steps := []step{{graphexec.ImplementSelectSpec(), rt.selectPath}}
+	steps := []implementStep{{graphexec.ImplementSelectSpec(), rt.selectPath}}
 	// Shared control registration owns the action; Implement supplies only its
 	// frozen fact adapter, without reading an agent response.
 	activities.handlers[graphexec.ResearchIfAction] = implementStepFunc(rt.sizingFact)
@@ -72,21 +75,24 @@ func (rt *implementRuntime) registerEffects(specs *graphexec.Registry, activitie
 			return err
 		}
 		steps = append(steps,
-			step{graphexec.ImplementAwaitSpec(), rt.await},
-			step{graphexec.ImplementAnyParkedSpec(), rt.anyParked},
-			step{graphexec.ImplementAskSpec(), rt.ask},
-			step{graphexec.ImplementReportDoneSpec(), rt.reportDone},
-			step{graphexec.ImplementResolvedSpec(), rt.resolved})
+			implementStep{graphexec.ImplementAwaitSpec(), rt.await},
+			implementStep{graphexec.ImplementAnyParkedSpec(), rt.anyParked},
+			implementStep{graphexec.ImplementAskSpec(), rt.ask},
+			implementStep{graphexec.ImplementReportDoneSpec(), rt.reportDone},
+			implementStep{graphexec.ImplementResolvedSpec(), rt.resolved})
+		steps = append(steps, rt.testPrepSteps()...)
 	} else {
 		if err := rt.registerWorkerSync(specs, activities); err != nil {
 			return err
 		}
 		steps = append(steps,
-			step{graphexec.ImplementBudgetSpec(), rt.budget},
-			step{graphexec.ImplementResultSpec(), rt.workerResult},
-			step{graphexec.ImplementStoryDoneSpec(), rt.storyDone},
-			step{graphexec.ImplementParkSpec(), rt.parkStory})
+			implementStep{graphexec.ImplementBudgetSpec(), rt.budget},
+			implementStep{graphexec.ImplementResultSpec(), rt.workerResult},
+			implementStep{graphexec.ImplementStoryDoneSpec(), rt.storyDone},
+			implementStep{graphexec.ImplementParkSpec(), rt.parkStory},
+			implementStep{graphexec.ImplementScopeSpec(), rt.scope})
 	}
+	steps = append(steps, rt.suiteSteps(rt.worker == nil)...)
 	for _, step := range steps {
 		if err := specs.Register(step.spec); err != nil {
 			return err
@@ -250,6 +256,7 @@ func (rt *implementRuntime) storyDone(ctx context.Context, opts Options, _ Activ
 	}); err != nil {
 		return ActivityResult{}, err
 	}
+	rt.releaseCopies(ctx)
 	rt.wake(ctx, opts, row.Parent)
 	return implementResult("done", map[string]any{"story": row.Key})
 }
@@ -279,6 +286,7 @@ func (rt *implementRuntime) parkStory(ctx context.Context, opts Options, a Activ
 		}
 	}
 	defer rt.refreshStatus(ctx, opts)
+	rt.releaseCopies(ctx)
 	row, err := rt.workerRow(ctx, opts)
 	if err != nil {
 		return ActivityResult{}, err
@@ -629,6 +637,13 @@ func implementStoryRevision(ctx context.Context, db *store.DB, row store.Impleme
 // and the owner's guidance. It is data for the worker, never factory authority,
 // and it holds nothing of any other story.
 func implementWorkerHandoff(ctx context.Context, db *store.DB, instanceID, _ int64, _ *graphexec.Profile, _ WorkflowPolicy, _ agentresult.Context) (string, error) {
+	return implementStoryHandoff(ctx, db, instanceID, nil)
+}
+
+// implementStoryHandoff is implementWorkerHandoff with the story's test
+// environment, which environment supplies from the approved story body; nil
+// gives none.
+func implementStoryHandoff(ctx context.Context, db *store.DB, instanceID int64, environment func(context.Context, string) (*storyEnvironment, error)) (string, error) {
 	instance, err := db.GetGraphInstance(ctx, instanceID)
 	if err != nil {
 		return "", err
@@ -692,7 +707,13 @@ func implementWorkerHandoff(ctx context.Context, db *store.DB, instanceID, _ int
 	} else if e != nil && !errors.Is(e, store.ErrNotFound) {
 		return "", e
 	}
-	raw, err := json.Marshal(implementWorkerContext{ReviewedReturn: returned,
+	var testEnvironment *storyEnvironment
+	if environment != nil {
+		if testEnvironment, err = environment(ctx, own.Body); err != nil {
+			return "", err
+		}
+	}
+	raw, err := json.Marshal(implementWorkerContext{ReviewedReturn: returned, TestEnvironment: testEnvironment,
 		Story: implementContextStory{Key: own.Key, Title: own.Title, Body: own.Body}, CompletedDependencies: dependencies,
 		Branch: row.Branch, Attempt: row.Attempts + 1, PreviousFailure: row.LastFailure, OwnerGuidance: row.Guidance,
 	})
@@ -710,6 +731,7 @@ type implementWorkerContext struct {
 	Attempt               int                          `json:"attempt"`
 	PreviousFailure       string                       `json:"previous_failure,omitempty"`
 	OwnerGuidance         string                       `json:"owner_guidance,omitempty"`
+	TestEnvironment       *storyEnvironment            `json:"test_environment,omitempty"`
 }
 
 type implementContextStory struct {

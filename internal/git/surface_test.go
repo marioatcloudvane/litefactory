@@ -115,6 +115,10 @@ func TestWorktreeMethodSetIsTheAllowlist(t *testing.T) {
 		// its first parent, to pick the story a failed suite goes back to;
 		// read-only, takes no index lock.
 		"FilesChangedBy",
+		// Test-first Implement: the merge base of a story branch with the
+		// branch it was cut from, so the worker scope check lists only the
+		// story's own changes; merge-base reads only.
+		"MergeBaseWith",
 		// Validate repair: the textual change of the worktree against an exact
 		// commit (committed, staged, unstaged, untracked); read-only, so the
 		// factory can retain what a rejected repair did.

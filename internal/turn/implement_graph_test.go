@@ -98,18 +98,25 @@ func TestImplementGraphCaptures(t *testing.T) {
 		t.Fatalf("start=%q mode=%q", profile.Start, profile.Mode)
 	}
 	roles := map[string]int{}
+	skills := map[string]string{
+		"story-worker":  "implement-result,go-stack,litefactory-rules",
+		"sync-resolver": "implement-result,go-stack,litefactory-rules",
+		"test-manager":  "implement-test-manager,implement-result,go-stack,litefactory-rules",
+		"test-engineer": "implement-test-engineer,implement-result,go-stack,litefactory-rules",
+	}
 	for _, n := range profile.Nodes {
 		if n.Action == "lf_agent" {
-			roles[n.Attrs["lf_agent_markdown"]]++
-			if n.Attrs["lf_skills"] != "implement-result,go-stack,litefactory-rules" {
+			role := n.Attrs["lf_agent_markdown"]
+			roles[role]++
+			if n.Attrs["lf_skills"] != skills[role] {
 				t.Errorf("agent node = %+v", n)
 			}
 		}
 	}
-	if roles["story-worker"] != 2 || roles["sync-resolver"] != 2 || len(roles) != 2 {
-		t.Fatalf("two exclusive story workers and a resolver per base sync: %v", roles)
+	if roles["story-worker"] != 2 || roles["sync-resolver"] != 2 || roles["test-manager"] != 1 || roles["test-engineer"] != 2 || len(roles) != 4 {
+		t.Fatalf("two exclusive story workers, a resolver per base sync, one test manager and the test engineer's setup and test nodes: %v", roles)
 	}
-	for _, role := range []string{"story-worker.md", "sync-resolver.md"} {
+	for _, role := range []string{"story-worker.md", "sync-resolver.md", "test-manager.md", "test-engineer.md"} {
 		if _, ok := definition.Files[role]; !ok {
 			t.Fatalf("the role %s is not captured: %v", role, definition.Files)
 		}

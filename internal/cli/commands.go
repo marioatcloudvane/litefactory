@@ -120,5 +120,8 @@ func Commands() []*Command {
 		newConnectorGrantsCommand("revoke-all"),
 		newConnectorTemplateCommand(),
 		newConnectorSkillCommand(),
+		newTestEnvCommand("collect"),
+		newTestEnvCommand("request"),
+		newTestEnvCommand("release"),
 	}
 }

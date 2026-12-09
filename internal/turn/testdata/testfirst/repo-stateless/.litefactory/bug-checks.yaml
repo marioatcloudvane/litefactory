@@ -1,0 +1,17 @@
+version: 1
+phases:
+  regression:
+    commands:
+      - argv: ["pytest"]
+        cwd: "."
+        timeout_seconds: 5
+  focused:
+    commands:
+      - argv: ["pytest"]
+        cwd: "."
+        timeout_seconds: 5
+  full:
+    commands:
+      - argv: ["pytest"]
+        cwd: "."
+        timeout_seconds: 5

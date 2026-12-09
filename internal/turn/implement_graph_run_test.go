@@ -94,7 +94,7 @@ func enableStrictWorkerSyncFixture(t *testing.T, f *fixture) {
 		}
 		if name == "implement.dot" {
 			shape := strings.ReplaceAll(string(raw), ",retry,deferred", ",retry")
-			shape = strings.ReplaceAll(shape, ` sync_start          -> merge               [lf_on="deferred"];`, "")
+			shape = strings.ReplaceAll(shape, ` sync_start          -> tests_due           [lf_on="deferred"];`, "")
 			shape = strings.ReplaceAll(shape, ` sync_before_worker -> sizing_valid [lf_on="deferred"];`, "")
 			raw = []byte(shape)
 		}
@@ -1935,11 +1935,35 @@ func TestImplementCoordinatorFinalVerificationAfterDrain(t *testing.T) {
 	}
 }
 
+// seedImplementTestsPrepared records, in an earlier finished graph instance of
+// the fixture's session, that generation 1's test preparation ran and the test
+// engineer's tests were saved, so the canonical coordinator answers tests_due
+// and engineer_due with done and launches no test agent.
+func seedImplementTestsPrepared(t *testing.T, f *fixture) {
+	t.Helper()
+	ctx, at := t.Context(), time.Now().UTC()
+	def, err := f.db.CreateGraphDefinition(ctx, store.GraphDefinition{Team: "builtin", Mode: "research", ProfileVersion: 1, Path: "research.dot", Digest: strings.Repeat("7", 64), CreatedAt: at})
+	mustProgress(t, err)
+	instance, err := f.db.CreateGraphInstance(ctx, store.GraphInstance{SessionID: f.session.ID, DefinitionID: def.ID, CurrentNode: "prepared", StartedAt: at})
+	mustProgress(t, err)
+	attempt, err := f.db.StartGraphNodeAttempt(ctx, store.GraphAttemptStart{InstanceID: instance.ID, Node: "prepared", FactoryStep: true, StartedAt: at})
+	mustProgress(t, err)
+	var outputs []store.GraphOutput
+	for _, record := range []string{testsPreparedRecord(1), testsSavedRecord("test_engineer", 1)} {
+		raw, err := json.Marshal(testPrepOutput{Record: record, Generation: 1})
+		mustProgress(t, err)
+		outputs = append(outputs, store.GraphOutput{Kind: store.GraphOutputJSON, Payload: raw})
+	}
+	mustProgress(t, f.db.CompleteGraphNodeAttempt(ctx, attempt.ID, store.GraphCompletion{Status: store.GraphSucceeded, Outcome: "done", FinishedAt: at, Outputs: outputs, InstanceStatus: store.GraphSucceeded}))
+}
+
 // parkAndAskImplementOwner runs the canonical coordinator until its one story
-// is parked and the owner is asked, and returns the open owner wait.
+// is parked and the owner is asked, and returns the open owner wait. Test
+// preparation is already recorded, so no test agent runs.
 func parkAndAskImplementOwner(t *testing.T, f *fixture, req Request) (string, store.GraphInstance, store.GraphOwnerWait) {
 	t.Helper()
 	enableWorkerSyncFixture(f)
+	seedImplementTestsPrepared(t, f)
 	parent := seedImplementParent(t, f, store.ManagedStory{Key: "story-001", IssueNumber: 201, IssueID: 7001})
 	if out, err := Execute(t.Context(), f.opts, req); err != nil || !out.ResearchGraph {
 		t.Fatalf("%+v %v", out, err)
@@ -2052,7 +2076,8 @@ func TestImplementCoordinatorResumeDefersConflictAndStartsPermittedStories(t *te
 	replyToImplementOwner(t, f, req, parent, instance, wait)
 	runOwedImplementStages(t, f, req)
 	resumed := afterAsk(t, implementTrail(t, f))
-	want := []string{"sync_start:deferred", "merge:none", "ready:started"}
+	// Test preparation is already recorded, so its gates pass straight through.
+	want := []string{"sync_start:deferred", "tests_due:done", "merge_gate:open", "merge:none", "ready:started"}
 	for i, step := range want {
 		if i >= len(resumed) || resumed[i] != step {
 			t.Fatalf("resumed trail=%v, want prefix %v", resumed, want)
@@ -2128,6 +2153,8 @@ func TestImplementReplyResumesAParkedStoryAfterAnAnsweredResolverQuestion(t *tes
 	// main conflict goes to the resolver, and the owner question rests on the
 	// coordinator base sync.
 	enableStrictWorkerSyncFixture(t, f)
+	// The resolver is the only agent: test preparation is already recorded.
+	seedImplementTestsPrepared(t, f)
 	parent := seedImplementParent(t, f, store.ManagedStory{Key: "story-001", IssueNumber: 201, IssueID: 7001})
 	seedMainFeatureConflict(t, f)
 	if _, err := Execute(t.Context(), f.opts, req); err != nil {

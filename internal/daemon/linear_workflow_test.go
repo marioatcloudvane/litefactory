@@ -1122,6 +1122,7 @@ func linearImplementAdmission(t *testing.T, d *Daemon, remote *linearWorkflowSer
 	linearWorkflowCheck(t, d.db.SetManagedFeatureReady(ctx, ref.String(), 1, true))
 	_, err = d.db.FreezeSessionSlug(ctx, session.ID, "linear-feature", "lf/linear-feature")
 	linearWorkflowCheck(t, err)
+	linearWorkflowCheck(t, SeedImplementTestsPrepared(ctx, d.db, session.ID, 1))
 	gitRepo.Git("push", "--quiet", "origin", "HEAD:refs/heads/lf/linear-feature")
 	paths := config.NewPaths(t.TempDir())
 	linearWorkflowCheck(t, paths.EnsureHome())

@@ -1,0 +1,10 @@
+version: 1
+adopted: true
+legacy: initialized
+states:
+  fresh:
+    seed: psql "$TEST_DATABASE_URL" -f seeds/fresh.sql
+    inputs: [seeds/fresh.sql]
+  initialized:
+    seed: psql "$TEST_DATABASE_URL" -f seeds/initialized.sql
+    inputs: [seeds/initialized.sql]

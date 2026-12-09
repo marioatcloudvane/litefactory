@@ -126,11 +126,11 @@ func ImplementResolvedSpec() ActionSpec {
 
 // ImplementSpecs lists every action of the Implement graph, the agent aside.
 func ImplementSpecs() []ActionSpec {
-	return []ActionSpec{
+	return append([]ActionSpec{
 		ImplementSelectSpec(), ImplementReadySpec(), ImplementMergeSpec(), ImplementHandoffSpec(), ImplementAwaitSpec(),
 		ImplementAnyParkedSpec(), ImplementAskSpec(), ImplementReportDoneSpec(), ImplementBudgetSpec(), ImplementResultSpec(), ImplementStoryDoneSpec(), ImplementParkSpec(),
 		SyncBaseSpec(agent.ModeImplement), ImplementResolvedSpec(),
-	}
+	}, append(ImplementTestPrepSpecs(), ImplementSuiteSpecs()...)...)
 }
 
 // ImplementSyncResolver reports whether the named node of an Implement graph is
