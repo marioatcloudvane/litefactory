@@ -127,7 +127,7 @@ func requireNone(t *testing.T, what, text string, unwanted ...string) {
 // review showing the stories and the test plan.
 func TestTP001_PlanPublishesStoriesWithTestPlan(t *testing.T) {
 	r := parentResearched(t)
-	executeGraphPlan(t, r.f, r.base)
+	executeWholePlan(t, r.f, r.base)
 	if !slices.Equal(r.nodes, []string{"plan_agent", "plan_test"}) {
 		t.Fatalf("Plan ran %v, want plan_agent then plan_test", r.nodes)
 	}
@@ -176,10 +176,10 @@ func TestTP001_PlanPublishesStoriesWithTestPlan(t *testing.T) {
 // whose bodies each show their own test entries.
 func TestTP003_ChangeRerunsBothAndApprovalCreatesStoriesWithTheirTests(t *testing.T) {
 	r := parentResearched(t)
-	executeGraphPlan(t, r.f, r.base)
+	executeWholePlan(t, r.f, r.base)
 	first := graphPlanState(t, r.f).Whole.Revision
 
-	executeGraphPlan(t, r.f, nextTrigger(r.base, 800, "Please make the second story CSV only."))
+	executeWholePlan(t, r.f, nextTrigger(r.base, 800, "Please make the second story CSV only."))
 	if !slices.Equal(r.nodes, []string{"plan_agent", "plan_test", "plan_agent", "plan_test"}) {
 		t.Fatalf("the change reply ran %v, want both agents again", r.nodes)
 	}

@@ -55,6 +55,16 @@ func wholeFlowFixture(t *testing.T, plans [][]planbrief.PlanDraft) (*fixture, *g
 	return f, remote, base, forge, &calls
 }
 
+// executeWholePlan runs one owner comment and then, as the daemon does, every
+// graph step it leaves owed: a run advances one agent step, so the plan agent's
+// run parks on the test step and a follow-up run carries the plan to review.
+func executeWholePlan(t *testing.T, f *fixture, req Request) Result {
+	t.Helper()
+	out := executeGraphPlan(t, f, req)
+	drainGraphSteps(t, f, req)
+	return out
+}
+
 func wholePlans() [][]planbrief.PlanDraft {
 	return [][]planbrief.PlanDraft{
 		{wholeDraft("story-001", "Export"), wholeDraft("story-002", "Import", "story-001")},
@@ -67,7 +77,7 @@ func wholePlans() [][]planbrief.PlanDraft {
 // any per-story stage or agent run.
 func TestPlanWhole_OneApprovalCreatesStoriesAndReadiesImplement(t *testing.T) {
 	f, remote, base, forge, calls := wholeFlowFixture(t, wholePlans())
-	executeGraphPlan(t, f, base)
+	executeWholePlan(t, f, base)
 	state := graphPlanState(t, f)
 	if state.Whole == nil || state.Whole.Published != state.Whole.Revision || state.Whole.Approved != "" || len(state.Stories) != 0 {
 		t.Fatalf("proposed plan state %+v", state.Whole)
@@ -136,9 +146,9 @@ func TestPlanWhole_FeedbackRevisesWithoutCarryingApproval(t *testing.T) {
 		t.Fatalf("approval before any plan: err=%v reason=%q", err, out.Reason)
 	}
 
-	executeGraphPlan(t, f, base)
+	executeWholePlan(t, f, base)
 	first := graphPlanState(t, f).Whole.Revision
-	executeGraphPlan(t, f, nextTrigger(base, 800, "Please make the second story CSV only."))
+	executeWholePlan(t, f, nextTrigger(base, 800, "Please make the second story CSV only."))
 	state := graphPlanState(t, f)
 	if *calls != 2 || state.Whole.Revision == first || state.Whole.Approved != "" || state.Whole.Published != state.Whole.Revision {
 		t.Fatalf("revised plan: calls=%d whole=%+v", *calls, state.Whole)
