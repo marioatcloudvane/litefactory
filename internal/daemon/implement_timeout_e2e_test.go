@@ -81,6 +81,7 @@ func TestImplementTimeoutStoryReplyResumesWhileSiblingRuns(t *testing.T) {
 		check(f.db.DeliverStoryScopeNotice(ctx, parent, 1, r.Key, "freeze"))
 	}
 	check(f.db.ActivateManagedScope(ctx, parent, 1))
+	check(daemon.SeedImplementTestsPrepared(ctx, f.db, f.session().ID, 1))
 	check(f.db.EnsureImplementStories(ctx, parent, 1, seeds, f.clock.peek()))
 	for _, seed := range seeds {
 		row, e := f.db.GetImplementStory(ctx, parent, 1, seed.Key)

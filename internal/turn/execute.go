@@ -121,6 +121,10 @@ type Options struct {
 	// Validate supplies the Validate graph's host bindings. Without it, Validate
 	// keeps its legacy single-run path.
 	Validate *ValidateRuntime
+	// TestEnv opens the test-environment service for a repository checkout. Nil
+	// when no test Postgres server is configured: Implement then builds no states
+	// and hands its workers no environment copy.
+	TestEnv TestEnvOpener
 	// AutoResumeOnSessionLimit is the loaded opt-in for automatic quota recovery.
 	// False disables automatic recovery without affecting manual schedules.
 	AutoResumeOnSessionLimit bool

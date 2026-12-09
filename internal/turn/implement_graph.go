@@ -51,6 +51,8 @@ type implementRuntime struct {
 	save func(context.Context) (Result, error)
 	// worktree is the run's admitted worktree, set when the graph is executed.
 	worktree func() (*git.Worktree, error)
+	// copies are the environment copies leased for a story worker's attempts.
+	copies implementCopies
 }
 
 func (rt *implementRuntime) now() time.Time { return graphNow(rt.opts) }
@@ -289,6 +291,7 @@ func (rt *implementRuntime) policy() (WorkflowPolicy, error) {
 	p.BeforeAgent = rt.verifyWorkerSyncHandoff
 	p.AfterAgentFailure = implementAfterAgentFailure
 	p.ResultOverride = implementResultOverride
+	p.Handoff = rt.handoff
 	return p, nil
 }
 

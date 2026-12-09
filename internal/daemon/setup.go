@@ -45,6 +45,7 @@ import (
 	"github.com/cloudvane/litefactory/internal/standardsexceptions"
 	"github.com/cloudvane/litefactory/internal/store"
 	"github.com/cloudvane/litefactory/internal/taskevidence"
+	"github.com/cloudvane/litefactory/internal/testenv"
 	"github.com/cloudvane/litefactory/internal/ticket"
 	"github.com/cloudvane/litefactory/internal/turn"
 	"github.com/cloudvane/litefactory/internal/usageview"
@@ -561,6 +562,7 @@ func Open(ctx context.Context, s Setup) (*Daemon, Startup, error) {
 		DB:                       s.DB,
 		Git:                      gitBinary,
 		Runners:                  runners,
+		TestEnv:                  testEnvOpener(s.Config.TestEnv, s.DB),
 		// One registry for the process, built here because this is the
 		// only place a turn's dependencies are bound. turn.Options
 		// validates it as required, so this line going missing is a
@@ -934,4 +936,20 @@ func waitImplementStatus(ctx context.Context, delay time.Duration) error {
 // this capability on independently of its implementation.
 func prepareFactoryRemoteConnector(ctx context.Context, s Setup) (*remoteConnectorRuntime, error) {
 	return prepareRemoteConnectorWithControl(ctx, s, connector.NewGrantService(connectorstorage.New(s.DB)))
+}
+
+// testEnvOpener binds the test-environment service when the variable named in
+// test_env.postgres_url_env holds a test Postgres server URL; otherwise
+// Implement treats the service as not configured.
+func testEnvOpener(cfg config.TestEnv, db *store.DB) turn.TestEnvOpener {
+	if cfg.PostgresURLEnv == "" || os.Getenv(cfg.PostgresURLEnv) == "" {
+		return nil
+	}
+	return func(ctx context.Context, repo, repoDir string) (turn.TestEnvService, func() error, error) {
+		svc, closer, err := testenv.Open(ctx, cfg, db, repo, repoDir)
+		if err != nil {
+			return nil, nil, err
+		}
+		return svc, closer, nil
+	}
 }

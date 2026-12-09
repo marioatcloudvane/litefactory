@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/cloudvane/litefactory/internal/agent"
+	"github.com/cloudvane/litefactory/internal/daemon"
 	"github.com/cloudvane/litefactory/internal/git"
 	"github.com/cloudvane/litefactory/internal/gittest"
 	"github.com/cloudvane/litefactory/internal/graphexec"
@@ -290,6 +291,7 @@ func TestValidateImplementScheduleHandsOffUntilWorkerParks(t *testing.T) {
 	_, err = f.db.FreezeSessionSlug(ctx, session.ID, "feature", "lf/feature")
 	check(err)
 	repo.Git("push", "--quiet", "origin", "HEAD:refs/heads/lf/feature")
+	check(daemon.SeedImplementTestsPrepared(ctx, f.db, session.ID, 1))
 	check(f.db.EnsureImplementStories(ctx, parent, 1, seeds, f.clock.peek()))
 	// Validate reopens previously merged rows in the same generation.
 	for _, seed := range seeds {

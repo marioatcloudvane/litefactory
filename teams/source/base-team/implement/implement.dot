@@ -19,11 +19,28 @@
 // answer and syncs again. Only a blocked resolver asks the owner. The
 // coordinator itself never writes code.
 //
+// Test-first preparation (coordinator). Once per generation, before any story
+// starts, the test manager turns the approved test plan into environment needs.
+// A repository without an adopted state file first gets the test engineer's
+// one-time setup and adoption task. The factory then builds and health-checks
+// the named states; a failed build goes back to the test engineer as a
+// template repair. When stories start, the test engineer writes the planned
+// tests (red at first) on the feature branch in parallel with the workers. The
+// factory saves its work only when it touches test, state and pipeline files.
+//
+// After every story merge the factory runs the full suite on the feature
+// branch in random order and in parallel. A confirmed regression (a test that
+// was green now fails, errors or is missing, or a suite that cannot run) stops
+// further merges and reports to the owner; merges restart once a later suite
+// on a new feature head is clean.
+//
 // Worker (story sub-issue). The repair budget is counted in the story ledger:
 // the first attempt and two repairs. Each permitted entry first synchronizes
 // the selected story base; conflicts or exhausted sync retries park the story.
-// One write-access agent writes the code and
-// its tailored unit tests and runs them. Only an accepted completed answer is
+// One write-access agent writes product code
+// only and runs its story's planned tests on its own environment copy. The
+// factory refuses a change to test or state files, and the story finishes only
+// when its planned tests are green. Only an accepted completed answer is
 // saved (committed and pushed), and only then is the story done. A blocked
 // answer parks the story at once with the agent's own reason. An incomplete
 // answer, a failed attempt or a failed save counts one attempt and goes back to
@@ -48,6 +65,22 @@ digraph implement {
  ask_owner  [lf_action="lf_implement_ask", lf_outcomes="published", lf_source="sync_start"];
  report_done [lf_action="lf_implement_report_done", lf_outcomes="published", lf_source="merge"];
 
+ merge_gate  [lf_action="lf_implement_merge_gate", lf_outcomes="open,stopped,recheck"];
+ suite_after_merge [lf_action="lf_implement_suite", lf_outcomes="clean,regression,retry"];
+ regression_report [lf_action="lf_implement_regression", lf_outcomes="published"];
+
+ // ---- Test-first preparation ------------------------------------------------------
+ tests_due     [lf_action="lf_implement_tests_due", lf_outcomes="due,done"];
+ test_prepare  [lf_action="lf_agent", lf_outcomes="success,failed", lf_agent_markdown="test-manager", lf_skills="implement-test-manager,implement-result,{{stack_skill}}", lf_model_tier="flagship", lf_budget="30"];
+ test_needs    [lf_action="lf_implement_test_needs", lf_outcomes="recorded,retry", lf_source="test_prepare"];
+ adoption      [lf_action="lf_implement_adoption", lf_outcomes="adopt,adopted"];
+ test_setup    [lf_action="lf_agent", lf_outcomes="success,failed", lf_agent_markdown="test-engineer", lf_skills="implement-test-engineer,implement-result,{{stack_skill}}", lf_model_tier="balanced", lf_budget="60"];
+ test_setup_saved [lf_action="lf_implement_tests_saved", lf_outcomes="saved,refused,blocked", lf_source="test_setup"];
+ env_prepare   [lf_action="lf_implement_env_prepare", lf_outcomes="built,none,repair"];
+ engineer_due  [lf_action="lf_implement_engineer_due", lf_outcomes="due,done"];
+ test_engineer [lf_action="lf_agent", lf_outcomes="success,failed", lf_agent_markdown="test-engineer", lf_skills="implement-test-engineer,implement-result,{{stack_skill}}", lf_model_tier="balanced", lf_budget="90"];
+ test_engineer_saved [lf_action="lf_implement_tests_saved", lf_outcomes="saved,refused,blocked", lf_source="test_engineer"];
+
  // ---- Base sync ------------------------------------------------------------------
  sync_start          [lf_action="lf_sync_base", lf_outcomes="synced,current,conflict,retry,deferred"];
  sync_start_resolve  [lf_action="lf_agent", lf_outcomes="success,failed", lf_agent_markdown="sync-resolver", lf_skills="implement-result,{{stack_skill}}"];
@@ -66,6 +99,8 @@ digraph implement {
  size_m [lf_action="lf_if", lf_outcomes="true,false", lf_field="story.size", lf_condition="M"];
  worker_flagship [lf_slot_budget="3", lf_action="lf_agent", lf_outcomes="success,failed", lf_agent_markdown="story-worker", lf_standards="story-worker", lf_skills="implement-result,{{stack_skill}}", lf_budget="120", lf_model_tier="flagship"];
  worker_flagship_result [lf_action="lf_implement_result", lf_outcomes="completed,incomplete,blocked", lf_source="worker_flagship"];
+ worker_scope  [lf_action="lf_implement_scope", lf_outcomes="kept,refused"];
+ story_tests   [lf_action="lf_implement_story_tests", lf_outcomes="green,red,none"];
  story_done    [lf_action="lf_implement_story_done", lf_outcomes="done,retry"];
  park_story    [lf_action="lf_implement_park", lf_outcomes="parked"];
 
@@ -81,9 +116,9 @@ digraph implement {
  // Coordinator start: bring main into the feature branch before any story
  // starts. A conflict goes to the resolver; a completed resolution is saved and
  // the sync runs again. A busy or moved branch rests at await and goes on.
- sync_start          -> merge               [lf_on="synced"];
- sync_start          -> merge               [lf_on="current"];
- sync_start          -> merge               [lf_on="deferred"];
+ sync_start          -> tests_due           [lf_on="synced"];
+ sync_start          -> tests_due           [lf_on="current"];
+ sync_start          -> tests_due           [lf_on="deferred"];
  sync_start          -> sync_start_resolve  [lf_on="conflict"];
  sync_start          -> await               [lf_on="retry"];
  sync_start_resolve  -> sync_start_resolved [lf_on="success"];
@@ -92,16 +127,55 @@ digraph implement {
  sync_start_resolved -> sync_start          [lf_on="retry"];
  sync_start_resolved -> waiting             [lf_on="blocked"];
 
- // Coordinator: merge until none, then ready. A started or waiting result rests
- // at await; a drained one is the end of the work.
- merge -> merge   [lf_on="merged"];
- merge -> merge   [lf_on="parked"];
- merge -> ready   [lf_on="none"];
- merge -> await   [lf_on="retry"];
- ready -> await   [lf_on="started"];
- ready -> await   [lf_on="waiting"];
- ready -> handoff [lf_on="drained"];
- await -> merge   [lf_on="go"];
+ // Test-first preparation, once per generation: the test manager's environment
+ // needs, the one-time setup and adoption task where the repository has no
+ // adopted state file, then the factory's state build. A failed build or health
+ // check goes back to the test engineer as a template repair.
+ tests_due        -> test_prepare     [lf_on="due"];
+ tests_due        -> merge_gate       [lf_on="done"];
+ test_prepare     -> test_needs       [lf_on="success"];
+ test_prepare     -> tests_due        [lf_on="failed"];
+ test_needs       -> adoption         [lf_on="recorded"];
+ test_needs       -> tests_due        [lf_on="retry"];
+ adoption         -> test_setup       [lf_on="adopt"];
+ adoption         -> env_prepare      [lf_on="adopted"];
+ test_setup       -> test_setup_saved [lf_on="success"];
+ test_setup       -> adoption         [lf_on="failed"];
+ test_setup_saved -> env_prepare      [lf_on="saved"];
+ test_setup_saved -> test_setup       [lf_on="refused"];
+ test_setup_saved -> waiting          [lf_on="blocked"];
+ env_prepare      -> merge_gate       [lf_on="built"];
+ env_prepare      -> merge_gate       [lf_on="none"];
+ env_prepare      -> test_setup       [lf_on="repair"];
+
+ // Coordinator: merge until none, then ready. Every merge runs the full suite on
+ // the feature branch; a confirmed regression stops further merges and goes to
+ // the owner. A stopped gate stays closed until a suite on a newer feature head
+ // is clean. A started or waiting result rests at await; a drained one is the
+ // end of the work. When stories first start, the test engineer writes the
+ // planned tests in parallel with them.
+ merge_gate        -> merge             [lf_on="open"];
+ merge_gate        -> waiting           [lf_on="stopped"];
+ merge_gate        -> suite_after_merge [lf_on="recheck"];
+ merge             -> suite_after_merge [lf_on="merged"];
+ merge             -> merge_gate        [lf_on="parked"];
+ merge             -> ready             [lf_on="none"];
+ merge             -> await             [lf_on="retry"];
+ suite_after_merge -> merge_gate        [lf_on="clean"];
+ suite_after_merge -> regression_report [lf_on="regression"];
+ suite_after_merge -> await             [lf_on="retry"];
+ regression_report -> waiting           [lf_on="published"];
+ ready             -> engineer_due      [lf_on="started"];
+ ready             -> await             [lf_on="waiting"];
+ ready             -> handoff           [lf_on="drained"];
+ engineer_due      -> test_engineer     [lf_on="due"];
+ engineer_due      -> await             [lf_on="done"];
+ test_engineer     -> test_engineer_saved [lf_on="success"];
+ test_engineer     -> await             [lf_on="failed"];
+ test_engineer_saved -> await           [lf_on="saved"];
+ test_engineer_saved -> test_engineer   [lf_on="refused"];
+ test_engineer_saved -> await           [lf_on="blocked"];
+ await             -> merge_gate        [lf_on="go"];
 
  // After the hand-off, one question for every parked story, or main once more
  // and the completion reply and finish.
@@ -140,12 +214,20 @@ digraph implement {
  size_m -> worker_flagship [lf_on="false"];
  worker_flagship -> worker_flagship_result [lf_on="success"];
  worker_flagship -> budget [lf_on="failed"];
- worker_flagship_result -> story_done [lf_on="completed"];
+ worker_flagship_result -> worker_scope [lf_on="completed"];
  worker_flagship_result -> budget [lf_on="incomplete"];
  worker_flagship_result -> park_story [lf_on="blocked"];
  worker_agent  -> worker_result [lf_on="success"];
  worker_agent  -> budget        [lf_on="failed"];
- worker_result -> story_done    [lf_on="completed"];
+ worker_result -> worker_scope  [lf_on="completed"];
+ // A worker that changed a test or state file is refused; a story finishes only
+ // when its planned tests are green on its own copy. A story without planned
+ // tests in the feature branch yet goes on; the suite after its merge checks it.
+ worker_scope  -> story_tests   [lf_on="kept"];
+ worker_scope  -> budget        [lf_on="refused"];
+ story_tests   -> story_done    [lf_on="green"];
+ story_tests   -> story_done    [lf_on="none"];
+ story_tests   -> budget        [lf_on="red"];
  worker_result -> budget        [lf_on="incomplete"];
  worker_result -> park_story    [lf_on="blocked"];
  story_done    -> worker_done   [lf_on="done"];

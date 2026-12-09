@@ -33,7 +33,13 @@ type StateFile struct {
 	Migrations string
 	// AuthConfig is an optional file hashed for every state.
 	AuthConfig string `yaml:"auth_config"`
-	States     map[string]State
+	// Adopted says every test declares its named state. Before adoption an
+	// undeclared test runs in the legacy state; after it, collection fails.
+	Adopted bool `yaml:"adopted"`
+	// Legacy is the state undeclared tests run in before adoption. Empty
+	// means "initialized" when that state is declared.
+	Legacy string `yaml:"legacy"`
+	States map[string]State
 }
 
 // State is one named database state.
@@ -109,6 +115,11 @@ func (f *StateFile) validate(repoDir string) error {
 	if f.AuthConfig != "" {
 		if err := checkPath(repoDir, f.AuthConfig); err != nil {
 			return fmt.Errorf("auth_config: %w", err)
+		}
+	}
+	if f.Legacy != "" {
+		if _, ok := f.States[f.Legacy]; !ok {
+			return fmt.Errorf("legacy: unknown state %q", f.Legacy)
 		}
 	}
 	names := make([]string, 0, len(f.States))
