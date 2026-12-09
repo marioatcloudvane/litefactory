@@ -24,6 +24,12 @@ passing evidence. Judge reading-only requirements from the tested code as your
 role permits. Never write that anything is accepted or approved; findings are
 recorded, not decided.
 
+An (Auto) criterion names its test plan entries (`TP-010`), and each entry's test
+carries its id in its name (`test_tp_010_...`). The acceptance reviewer checks that
+every (Auto) criterion has a passing test entry in the suite evidence. Without one
+the criterion is `unverified`, naming the entries with no passing test, or `unmet`
+when its test ran and failed. A failed quarantined test is not a passing entry.
+
 For an unmet or unverified finding, start the first evidence entry with one plain
 sentence naming the defect: what goes wrong, and where. Then say what was expected
 and where in the code. The owner may file that finding as its own issue, which is

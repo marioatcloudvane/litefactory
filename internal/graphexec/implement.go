@@ -1,6 +1,8 @@
 package graphexec
 
 import (
+	"slices"
+
 	"github.com/cloudvane/litefactory/internal/agent"
 )
 
@@ -130,7 +132,7 @@ func ImplementSpecs() []ActionSpec {
 		ImplementSelectSpec(), ImplementReadySpec(), ImplementMergeSpec(), ImplementHandoffSpec(), ImplementAwaitSpec(),
 		ImplementAnyParkedSpec(), ImplementAskSpec(), ImplementReportDoneSpec(), ImplementBudgetSpec(), ImplementResultSpec(), ImplementStoryDoneSpec(), ImplementParkSpec(),
 		SyncBaseSpec(agent.ModeImplement), ImplementResolvedSpec(),
-	}, append(ImplementTestPrepSpecs(), ImplementSuiteSpecs()...)...)
+	}, slices.Concat(ImplementTestPrepSpecs(), ImplementSuiteSpecs(), ImplementTriageSpecs(), ImplementNightlySpecs())...)
 }
 
 // ImplementSyncResolver reports whether the named node of an Implement graph is

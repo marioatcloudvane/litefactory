@@ -108,13 +108,17 @@ func TestImplementGraphCaptures(t *testing.T) {
 		if n.Action == "lf_agent" {
 			role := n.Attrs["lf_agent_markdown"]
 			roles[role]++
-			if n.Attrs["lf_skills"] != skills[role] {
+			want := skills[role]
+			if n.Name == "triage" {
+				want = "implement-triage,implement-result,go-stack,litefactory-rules"
+			}
+			if n.Attrs["lf_skills"] != want {
 				t.Errorf("agent node = %+v", n)
 			}
 		}
 	}
-	if roles["story-worker"] != 2 || roles["sync-resolver"] != 2 || roles["test-manager"] != 1 || roles["test-engineer"] != 2 || len(roles) != 4 {
-		t.Fatalf("two exclusive story workers, a resolver per base sync, one test manager and the test engineer's setup and test nodes: %v", roles)
+	if roles["story-worker"] != 3 || roles["sync-resolver"] != 2 || roles["test-manager"] != 2 || roles["test-engineer"] != 3 || len(roles) != 4 {
+		t.Fatalf("two exclusive story workers and the product fix, a resolver per base sync, the test manager's preparation and triage, the test engineer's setup, test and fix nodes: %v", roles)
 	}
 	for _, role := range []string{"story-worker.md", "sync-resolver.md", "test-manager.md", "test-engineer.md"} {
 		if _, ok := definition.Files[role]; !ok {

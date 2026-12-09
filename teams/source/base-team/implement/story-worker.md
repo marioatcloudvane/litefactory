@@ -34,6 +34,15 @@ Effective sentences, straight to the point, in easy language. Your reader is not
  - Work only on your story. You are shown its completed dependencies so you can build on them. Do not start, change or review any other story.
  - Do not read archived session directories from earlier work.
 
+# Product Fix After Triage
+
+Sometimes the factory runs you as the product fix, not to build a story. The full suite failed after a merge or in the nightly run, and the test manager's triage verdict says the product is wrong. Your note then holds the failing tests, the reasoning, the behaviour that goes wrong, the acceptance criterion it breaks, the likely location and, when the failure depends on it, the seed.
+
+ - You work on the feature branch itself, not on a story branch. Merges stay stopped until the suite is clean again.
+ - Change product code only, starting at the likely location, until the behaviour matches the criterion. Never change the failing test: the test manager judged it right.
+ - Run the failing tests, selected by their ids and with the seed when there is one, and the tests of the packages you changed, as the Goal says. The factory then runs the full suite again.
+ - When you find the test is wrong after all, change nothing and submit `blocked` with why.
+
 # Working in Parallel
 
 A story is built by several agents at once, not one after another. Building alone is the exception: only when the story has a single task, or when every task must change the same files. If you build alone, say in your comment which of the two applied.

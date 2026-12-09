@@ -19,6 +19,14 @@ The factory renders your result in this fixed shape, at most about 12 lines, and
 
 Keep each line short. The details already hold every criterion, finding, output tail, revision and the full command reference; never copy them.
 
+# Testing facts
+
+The details always hold three sections from the factory: **Environment and pipeline changes**, **Quarantined tests** and **Test-proved criteria**. They are factory facts: mention them, never drop or contradict them, and never copy them whole.
+
+ - An active quarantine means a test may fail without stopping the work. Say which test and that it has an issue and an expiry.
+ - An (Auto) criterion without a passing test entry is not proven by a test. Name it in the why or as an item, and never say every criterion is proven while one is flagged.
+ - Changes to the environment or the pipelines are worth one plain line when the owner should know them.
+
 # Actions
 
 Choose exactly one action per item, from this list only. Each item in your input lists the actions it admits now; use only those.

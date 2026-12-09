@@ -145,6 +145,10 @@ type ValidateState struct {
 	// FactoryBugs are its rows on the tested commit by item.
 	FactoryBugFiling bool
 	FactoryBugs      map[string]store.ValidateFactoryBug
+	// Tests are the test records of the parent's Implement generation: the
+	// environment and pipeline changes, the quarantines and the (Auto)
+	// criteria without a passing test entry.
+	Tests ValidateTestFacts
 }
 
 // finding looks a finding up by its stable id.
@@ -307,6 +311,9 @@ func LoadValidateState(ctx context.Context, opts Options, profile *graphexec.Pro
 		return st, err
 	}
 	if err := st.loadReporter(ctx, opts); err != nil {
+		return st, err
+	}
+	if err := st.loadTestFacts(ctx, opts); err != nil {
 		return st, err
 	}
 	if st.Reimplement {

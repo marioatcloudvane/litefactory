@@ -157,3 +157,36 @@ func TestTP013WorkerAndEngineerScopesAreRefused(t *testing.T) {
 		}
 	})
 }
+
+// The story worker's product fix on the feature branch is saved only when it
+// changes product code alone; a change to a test or state file is refused,
+// names the files and is not saved, and so is a fix without a change.
+func TestImplementProductFixScopeIsRefused(t *testing.T) {
+	f := newImplementWorkerFixture(t)
+	ctx := t.Context()
+	g := newTestScopeGit(t, implementFeature, false)
+	rt := &implementRuntime{opts: Options{DB: f.db}, parentRef: implementParent, generation: 1}
+	saves := 0
+	rt.save = func(context.Context) (Result, error) { saves++; return Result{}, nil }
+	rt.worktree = func() (*git.Worktree, error) { return g.worktree, nil }
+
+	res, err := rt.saveProductFix(ctx, rt.opts, testPrepOutput{Generation: 1})
+	if err != nil || res.Outcome != "refused" || saves != 0 {
+		t.Fatalf("a fix without a change is refused: %+v %v saves=%d", res, err, saves)
+	}
+	g.write(t, "app/orders.py", "def orders(): return [1]\n")
+	g.write(t, "tests/test_orders.py", "def test_tp_010_orders(): assert True\n")
+	res, err = rt.saveProductFix(ctx, rt.opts, testPrepOutput{Generation: 1})
+	var out testPrepOutput
+	if err == nil {
+		err = json.Unmarshal(res.Output, &out)
+	}
+	if err != nil || res.Outcome != "refused" || saves != 0 || !strings.Contains(out.Reason, "`tests/test_orders.py`") || strings.Contains(out.Reason, "app/orders.py") {
+		t.Fatalf("a fix that touches a test is refused naming it: %+v %+v %v saves=%d", res, out, err, saves)
+	}
+	g.write(t, "tests/test_orders.py", "def test_tp_010_orders(): pass\n")
+	res, err = rt.saveProductFix(ctx, rt.opts, testPrepOutput{Generation: 1})
+	if err != nil || res.Outcome != "saved" || saves != 1 {
+		t.Fatalf("a product-only fix is saved: %+v %v saves=%d", res, err, saves)
+	}
+}

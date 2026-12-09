@@ -116,6 +116,8 @@ var archiveRegistry = []ArchiveTable{
 	archived("implement_progress_reports", byParent),
 	archived("implement_suite_tests", byParent),
 	archived("implement_suite_runs", byParent),
+	archived("implement_quarantines", byParent),
+	archived("implement_nightly_runs", byParent),
 	// Bug tasks.
 	archived("bug_analyses", bySession),
 	archived("bug_checks", bySession),

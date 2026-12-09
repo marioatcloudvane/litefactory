@@ -81,6 +81,8 @@ func (rt *implementRuntime) registerEffects(specs *graphexec.Registry, activitie
 			implementStep{graphexec.ImplementReportDoneSpec(), rt.reportDone},
 			implementStep{graphexec.ImplementResolvedSpec(), rt.resolved})
 		steps = append(steps, rt.testPrepSteps()...)
+		steps = append(steps, rt.triageSteps()...)
+		steps = append(steps, rt.nightlySteps()...)
 	} else {
 		if err := rt.registerWorkerSync(specs, activities); err != nil {
 			return err
