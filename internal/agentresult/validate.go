@@ -201,6 +201,9 @@ func validateImplement(p *Implement, outcome string, ctx Context, d *Diagnostics
 			}
 		}
 	}
+	if p.Triage != nil {
+		validateTriage(p.Triage, outcome, ctx, d)
+	}
 	if p.AggregateChecks != nil {
 		if ctx.AggregateValidator == nil {
 			add(d, "$.result.payload.implement.aggregate_checks", "missing_evidence", "trusted aggregate resolver", "unavailable", "Resolve retained aggregate facts before claiming proof.")
@@ -215,6 +218,59 @@ func validateImplement(p *Implement, outcome string, ctx Context, d *Diagnostics
 		add(d, "$.result.payload.implement.aggregate_checks", "required", "retained aggregate proof", "absent", "Reference final aggregate checks.")
 	}
 }
+
+var (
+	triageCriterion = regexp.MustCompile(`\bAC-[0-9]+\b`)
+	triageIssue     = regexp.MustCompile(`^(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+$|^https?://[^\s]+$`)
+)
+
+// validateTriage checks the test manager's verdict: only a coordinator agent
+// with a completed result sends one; each verdict names its own facts.
+func validateTriage(t *ImplementTriage, outcome string, ctx Context, d *Diagnostics) {
+	const base = "$.result.payload.implement.triage"
+	if !ctx.CoordinatorRole {
+		add(d, base, "forbidden", "a coordinator agent's verdict", "verdict from a story agent", "Leave triage empty: only the test manager on the feature branch triages failures.")
+	}
+	if outcome != "completed" {
+		add(d, base, "forbidden", "a verdict only with a completed result", "verdict with "+outcome, "Send the verdict with a completed result, or no verdict.")
+	}
+	if !slices.Contains(TriageVerdicts, t.Verdict) {
+		add(d, base+".verdict", "enum", strings.Join(TriageVerdicts, ", "), "unknown verdict", "Use one of the listed verdicts.")
+	}
+	if len(t.Tests) == 0 || len(t.Tests) > MaxTriageTests {
+		add(d, base+".tests", "limit", "1 to 100 failing test ids", "invalid count", "Name the failing tests this verdict covers.")
+	}
+	for i, id := range t.Tests {
+		if strings.TrimSpace(id) == "" || len(id) > MaxTriageFieldBytes || strings.ContainsAny(id, "\r\n") {
+			add(d, fmt.Sprintf("%s.tests[%d]", base, i), "limit", "one nonblank test id of at most 500 bytes", "invalid test id", "Copy the test id as the factory listed it.")
+		}
+	}
+	required(d, base+".reasoning", t.Reasoning)
+	if len(t.Reasoning) > MaxTriageTextBytes {
+		add(d, base+".reasoning", "limit", "at most 4000 bytes", "too long", "Shorten the reasoning.")
+	}
+	for _, f := range []struct{ name, value string }{{"behaviour", t.Behaviour}, {"criterion", t.Criterion}, {"location", t.Location}, {"story", t.Story}, {"issue", t.Issue}} {
+		if len(f.value) > MaxTriageFieldBytes {
+			add(d, base+"."+f.name, "limit", "at most 500 bytes", "too long", "Shorten the field.")
+		}
+	}
+	if t.Seed < 0 {
+		add(d, base+".seed", "limit", "a positive seed", "negative seed", "Give the seed the failure depends on, or none.")
+	}
+	switch t.Verdict {
+	case TriageProductWrong:
+		required(d, base+".behaviour", t.Behaviour)
+		required(d, base+".location", t.Location)
+		if !triageCriterion.MatchString(t.Criterion) {
+			add(d, base+".criterion", "required", "the acceptance criterion (AC-nnn)", "missing criterion", "Name the criterion the product breaks.")
+		}
+	case TriageFlaky:
+		if !triageIssue.MatchString(strings.TrimSpace(t.Issue)) {
+			add(d, base+".issue", "required", "the tracking issue (#123 or URL)", "missing issue", "Name the issue that tracks the flaky test.")
+		}
+	}
+}
+
 func validateAssessments(p *Validate, outcome string, ctx Context, d *Diagnostics) {
 	if p.Report != nil || ctx.Report != nil {
 		validateReportPayload(p, outcome, ctx, d)
@@ -405,4 +461,13 @@ func validateRepairReport(p *Validate, outcome string, ctx Context, d *Diagnosti
 			required(d, fp+".objective", f.Objective)
 		}
 	}
+}
+
+// CheckTriage checks a retained verdict the way a coordinator's completed
+// result is checked when it is submitted.
+func CheckTriage(t ImplementTriage) Diagnostics {
+	d := newDiagnostics()
+	validateTriage(&t, "completed", Context{CoordinatorRole: true}, &d)
+	finish(&d)
+	return d
 }

@@ -97,8 +97,9 @@ func renderValidateReportLayout(st ValidateState, target *ValidateDeliveryTarget
 
 // renderValidateFacts is every recorded fact the report shows: delivery,
 // coverage, the tested and displayed commits, the suite and repair rounds, the
-// story table, each failure, the retained repairs, the blockers, the waiver
-// and the reporter's diagnosis. Commands live in the command reference.
+// story table, each failure, the Implement test records (environment and
+// pipeline changes, quarantined tests, test-proved criteria), the retained
+// repairs, the blockers, the waiver and the reporter's diagnosis. Commands live in the command reference.
 func renderValidateFacts(st ValidateState, target *ValidateDeliveryTarget, rows []validateStoryRow, sum validateSummary, rest []validateSummaryLine) string {
 	var b strings.Builder
 	onLinear := target != nil && target.Task.Forge == "linear"
@@ -193,6 +194,7 @@ func renderValidateFacts(st ValidateState, target *ValidateDeliveryTarget, rows 
 		}
 		b.WriteString("\n")
 	}
+	b.WriteString(renderValidateTestFacts(onLinear, st.Tests))
 	for _, c := range st.Candidates {
 		fmt.Fprintf(&b, "**Retained repair `%s`** · %s · review `%s`", c.ID, c.Resolution, c.ReviewDigest)
 		if link := st.CandidateLinks[c.ID]; link != "" {

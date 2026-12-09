@@ -22,9 +22,10 @@ func ImplementMergeGateSpec() ActionSpec {
 
 // ImplementSuiteSpec declares the full suite on the feature head: clean,
 // regression when a test that was green is no longer green or the suite
-// cannot run, retry when another suite holds the lock.
+// cannot run, flaky when it is clean but a test failed and passed on the
+// rerun and is not quarantined yet, retry when another suite holds the lock.
 func ImplementSuiteSpec() ActionSpec {
-	return ActionSpec{Name: ImplementSuiteAction, Mode: agent.ModeImplement, Outcomes: []string{"clean", "regression", "retry"}}
+	return ActionSpec{Name: ImplementSuiteAction, Mode: agent.ModeImplement, Outcomes: []string{"clean", "regression", "flaky", "retry"}}
 }
 
 // ImplementRegressionSpec declares the regression report on the parent.

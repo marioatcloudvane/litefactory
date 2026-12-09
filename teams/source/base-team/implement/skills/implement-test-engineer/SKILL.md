@@ -1,11 +1,12 @@
 ---
 name: implement-test-engineer
-description: Steps for the test engineer's jobs (template repair, one-time setup and adoption, planned tests red at first) on the feature branch, touching only test, state and pipeline files, and how to report through the implement-result route.
+description: Steps for the test engineer's jobs (template repair, test fix after a triage verdict, one-time setup and adoption, planned tests red at first) on the feature branch, touching only test, state and pipeline files, and how to report through the implement-result route.
 ---
 # Test engineer steps
 
 You do one job per run on the feature branch. Pick it in this order: a reported
-failed build or health check is a template repair; a repository without
+failed build or health check is a template repair; a triage verdict "test wrong"
+is a test fix; a repository without
 `.litefactory/test-states.yaml`, or with a file that does not say `adopted: true`,
 gets the setup and adoption task; otherwise you write the planned tests.
 
@@ -26,6 +27,22 @@ still failed. Its note names the state and the failure.
 3. Run the seed or health check you repaired once by hand when you can, with a
    finite timeout, against the test environment only.
 4. Submit `completed`. The factory builds and checks the states again.
+
+## Test fix (triage verdict "test wrong")
+
+The full suite failed after a merge or in the nightly run, and the test manager
+judged the test wrong, not the product. Its note names the failing tests, the
+reasoning and, when the failure depends on it, the seed.
+
+1. Read the reasoning, the failing test, its test plan entry and its criteria.
+2. Fix the test as the reasoning says: its check, its data, its state or its
+   seed. It must still check what its criterion asks for. Never weaken, skip or
+   delete it to make it pass.
+3. Run the fixed test, selected by its id, with a finite timeout and the seed from
+   the note when there is one. It must pass.
+4. Submit `completed`. The factory saves the fix and runs the full suite again.
+   When the product is wrong after all, change nothing and submit `blocked` with
+   why.
 
 ## Setup and adoption (first run in a repository)
 

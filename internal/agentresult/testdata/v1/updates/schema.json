@@ -72,6 +72,7 @@
                   "payload.implement.aggregate_checks",
                   "payload.implement.deviations",
                   "payload.implement.return_allocation",
+                  "payload.implement.triage",
                   "payload.validate.stories",
                   "payload.spike.request",
                   "payload.spike.work_done",

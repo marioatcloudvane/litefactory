@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/cloudvane/litefactory/internal/bugchecks"
 	"github.com/cloudvane/litefactory/internal/config"
@@ -44,6 +45,9 @@ const (
 	maxSuiteListed = 40
 	// suiteFlakyNote marks a test that failed and passed on the rerun.
 	suiteFlakyNote = "possibly flaky: it was not green on the first run and passed on the rerun of the same commit"
+	// suiteQuarantinePrefix starts the note of an actively quarantined test
+	// that was not green: its failure stops no merge.
+	suiteQuarantinePrefix = "quarantined until "
 )
 
 // ImplementSuiteRunner runs one recipe command in a checkout. env holds the
@@ -285,9 +289,14 @@ type implementSuiteOutput struct {
 //	clean       no test that was green is now failing, erroring or missing
 //	regression  such a test was confirmed by one rerun, or the suite could
 //	            not run
+//	flaky       clean, but a test that was green failed and passed on the
+//	            rerun and is not quarantined yet
 //	retry       another suite holds the lock; nothing ran
 //
-// A suite already recorded on the same feature head is returned unchanged.
+// A test under an active quarantine still runs; its failure is no regression.
+// A suite already recorded on the same feature head is returned unchanged,
+// with the flaky outcome while one of its possibly flaky tests is still not
+// quarantined.
 func (s *implementSuite) suite(ctx context.Context, opts Options, req ActivityRequest) (res ActivityResult, err error) {
 	b, a, err := s.bind(ctx, opts, req)
 	if err != nil {
@@ -313,13 +322,17 @@ func (s *implementSuite) suite(ctx context.Context, opts Options, req ActivityRe
 		}
 	}()
 	commit := scratch.Head()
+	quarantined, err := activeQuarantines(ctx, b.DB, parent, b.now(opts))
+	if err != nil {
+		return ActivityResult{}, err
+	}
 	if latest, err := b.DB.LatestImplementSuiteRun(ctx, parent, a.Generation); err == nil && latest.Commit == commit {
 		out, err := s.describe(ctx, b.DB, latest)
 		if err != nil {
 			return ActivityResult{}, err
 		}
 		out.Replayed = true
-		return implementResult(latest.State, out)
+		return s.suiteResult(ctx, b.DB, latest, out, quarantined)
 	} else if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return ActivityResult{}, err
 	}
@@ -345,7 +358,9 @@ func (s *implementSuite) suite(ctx context.Context, opts Options, req ActivityRe
 			return ActivityResult{}, err
 		}
 		for _, t := range tests {
-			if t.Green() {
+			// A quarantined test stays tracked, so its failure after the
+			// quarantine expired is a regression again.
+			if t.Green() || strings.HasPrefix(t.Note, suiteQuarantinePrefix) {
 				green[t.TestID] = true
 			}
 		}
@@ -366,7 +381,7 @@ func (s *implementSuite) suite(ctx context.Context, opts Options, req ActivityRe
 	if first.cannot != "" {
 		run.State, run.Reason = store.ImplementSuiteRegression, clipText("the suite could not run: "+first.cannot, 1000)
 	} else {
-		tests = suiteTests(first.cases, green)
+		tests = suiteTests(first.cases, green, quarantined)
 		var candidates []int
 		for i, t := range tests {
 			if t.Regression {
@@ -411,24 +426,72 @@ func (s *implementSuite) suite(ctx context.Context, opts Options, req ActivityRe
 	if opts.Logger != nil && len(out.Flaky) > 0 {
 		opts.Logger.Warn("implement suite found possibly flaky tests", "parent", parent, "commit", commit, "seed", seed, "tests", strings.Join(out.Flaky, ", "))
 	}
-	return implementResult(recorded.State, out)
+	return s.suiteResult(ctx, b.DB, recorded, out, quarantined)
+}
+
+// suiteResult is the outcome of a recorded run: its state, or flaky for a
+// clean run with a possibly flaky test that is not quarantined yet.
+func (s *implementSuite) suiteResult(ctx context.Context, db *store.DB, run store.ImplementSuiteRun, out implementSuiteOutput, quarantined map[string]store.ImplementQuarantine) (ActivityResult, error) {
+	if run.State != store.ImplementSuiteClean {
+		return implementResult(run.State, out)
+	}
+	tests, err := db.ImplementSuiteTests(ctx, run.ID)
+	if err != nil {
+		return ActivityResult{}, err
+	}
+	for _, t := range tests {
+		if _, ok := quarantined[t.TestID]; t.Note == suiteFlakyNote && !ok {
+			out.State = "flaky"
+			return implementResult("flaky", out)
+		}
+	}
+	return implementResult(run.State, out)
+}
+
+// activeQuarantines maps every test under an active quarantine of the parent
+// to the quarantine that lasts longest.
+func activeQuarantines(ctx context.Context, db *store.DB, parent string, now time.Time) (map[string]store.ImplementQuarantine, error) {
+	rows, err := db.ActiveImplementQuarantines(ctx, parent, now)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]store.ImplementQuarantine{}
+	for _, q := range rows {
+		if old, ok := out[q.TestID]; !ok || q.ExpiresAt.After(old.ExpiresAt) {
+			out[q.TestID] = q
+		}
+	}
+	return out, nil
+}
+
+// quarantineNote is the note of a quarantined test that was not green.
+func quarantineNote(q store.ImplementQuarantine) string {
+	return clipText(suiteQuarantinePrefix+q.ExpiresAt.UTC().Format(time.RFC3339)+", issue "+q.Issue, 1000)
 }
 
 // suiteTests turns the cases of a run into stored results. A test that was
 // green in the baseline and now fails, errors or is missing is a candidate
-// regression; one that was never green blocks nothing.
-func suiteTests(cases map[string]junitxml.Case, green map[string]bool) []store.ImplementSuiteTest {
+// regression; one that was never green blocks nothing. A test under an active
+// quarantine that is not green is no regression; its note names the
+// quarantine.
+func suiteTests(cases map[string]junitxml.Case, green map[string]bool, quarantined map[string]store.ImplementQuarantine) []store.ImplementSuiteTest {
 	var tests []store.ImplementSuiteTest
+	mark := func(t store.ImplementSuiteTest) store.ImplementSuiteTest {
+		if q, ok := quarantined[t.TestID]; ok && (t.Status == store.ImplementTestFailed || t.Status == store.ImplementTestError || t.Status == store.ImplementTestMissing) {
+			t.Regression, t.Note = false, quarantineNote(q)
+		}
+		return t
+	}
 	for id, c := range cases {
 		if id == "" || len(id) > store.MaxImplementSuiteTestID {
 			continue
 		}
 		status := c.Status
-		tests = append(tests, store.ImplementSuiteTest{TestID: id, Status: status, Regression: green[id] && (status == store.ImplementTestFailed || status == store.ImplementTestError)})
+		tests = append(tests, mark(store.ImplementSuiteTest{TestID: id, Status: status, Regression: green[id] && (status == store.ImplementTestFailed || status == store.ImplementTestError)}))
 	}
 	for id := range green {
 		if _, ok := cases[id]; !ok {
-			tests = append(tests, store.ImplementSuiteTest{TestID: id, Status: store.ImplementTestMissing, Regression: true})
+			tests = append(tests, mark(store.ImplementSuiteTest{TestID: id, Status: store.ImplementTestMissing, Regression: true}))
 		}
 	}
 	slices.SortFunc(tests, func(x, y store.ImplementSuiteTest) int { return strings.Compare(x.TestID, y.TestID) })
@@ -482,7 +545,8 @@ type implementGateOutput struct {
 
 // mergeGate decides whether merges may go on. Returns
 //
-//	open     the latest suite of the generation was clean, or none ran yet
+//	open     the latest suite of the generation was clean, or none ran yet, or
+//	         every test its regression names is quarantined now
 //	stopped  the latest suite found a regression on the current feature head
 //	recheck  the latest suite found a regression and the feature head moved,
 //	         or a merge on the current head has no suite yet
@@ -514,8 +578,19 @@ func (s *implementSuite) mergeGate(ctx context.Context, opts Options, req Activi
 		}
 	}
 	regression := latest.State == store.ImplementSuiteRegression
+	quarantinedAll := false
+	if regression {
+		if quarantinedAll, err = regressionQuarantined(ctx, b.DB, latest, b.now(opts)); err != nil {
+			return ActivityResult{}, err
+		}
+		regression = !quarantinedAll
+	}
 	if !regression && len(unsuited) == 0 {
-		return implementResult("open", implementGateOutput{Gate: "open", RunID: latest.ID, Commit: latest.Commit})
+		out := implementGateOutput{Gate: "open", RunID: latest.ID, Commit: latest.Commit}
+		if quarantinedAll {
+			out.Reason = "every test the latest suite's regression names is quarantined"
+		}
+		return implementResult("open", out)
 	}
 	head, err := featureHead(ctx, b.Repo, a.IntegrationBranch)
 	if err != nil {
@@ -535,6 +610,31 @@ func (s *implementSuite) mergeGate(ctx context.Context, opts Options, req Activi
 	return implementResult(out.Gate, out)
 }
 
+// regressionQuarantined reports whether a regression run names regressed
+// tests and every one of them is under an active quarantine now. A suite
+// that could not run names none.
+func regressionQuarantined(ctx context.Context, db *store.DB, run store.ImplementSuiteRun, now time.Time) (bool, error) {
+	tests, err := db.ImplementSuiteTests(ctx, run.ID)
+	if err != nil {
+		return false, err
+	}
+	quarantined, err := activeQuarantines(ctx, db, run.Parent, now)
+	if err != nil {
+		return false, err
+	}
+	regressed := 0
+	for _, t := range tests {
+		if !t.Regression {
+			continue
+		}
+		if _, ok := quarantined[t.TestID]; !ok {
+			return false, nil
+		}
+		regressed++
+	}
+	return regressed > 0, nil
+}
+
 // featureHead reads the current head of the integration branch.
 func featureHead(ctx context.Context, repo ImplementRepo, branch string) (head string, err error) {
 	scratch, err := repo.Begin(ctx, branch)
@@ -550,17 +650,31 @@ func implementRegressionMarker(parent string, runID int64) string {
 	return fmt.Sprintf("%simplement-regression task=%s run=%d -->", report.MarkerPrefix, parent, runID)
 }
 
-// regression posts the report of the latest suite's regression on the parent:
-// the tests, the last green commit, the merge that broke it, the seed and the
-// possibly flaky tests. A run already reported is not posted again.
+// regression posts the report of the failure that reached the owner on the
+// parent: the latest suite's regression, or the possibly flaky suite or the
+// failed nightly run whose triage routed here, with the tests, the last green
+// commit, the merge that broke it, the seeds, the step that stopped and the
+// test manager's verdict. A run already reported is not posted again.
 func (s *implementSuite) regression(ctx context.Context, opts Options, req ActivityRequest) (ActivityResult, error) {
 	b, a, err := s.bind(ctx, opts, req)
 	if err != nil {
 		return ActivityResult{}, err
 	}
 	parent := a.Parent.String()
-	run, err := b.DB.LatestImplementSuiteRun(ctx, parent, a.Generation)
-	if errors.Is(err, store.ErrNotFound) || err == nil && run.State != store.ImplementSuiteRegression {
+	origin, extra, err := s.triageContext(ctx, b.DB, req, a.Generation)
+	if err != nil {
+		return ActivityResult{}, err
+	}
+	if origin.Source == triageNightly {
+		return s.nightlyReport(ctx, b, a, origin.NightlyID, extra)
+	}
+	var run store.ImplementSuiteRun
+	if origin.RunID > 0 {
+		run, err = b.DB.GetImplementSuiteRun(ctx, origin.RunID)
+	} else {
+		run, err = b.DB.LatestImplementSuiteRun(ctx, parent, a.Generation)
+	}
+	if errors.Is(err, store.ErrNotFound) || err == nil && run.State != store.ImplementSuiteRegression && origin.RunID == 0 {
 		return implementResult("published", map[string]any{"posted": false, "reason": "the latest suite found no regression"})
 	}
 	if err != nil {
@@ -581,6 +695,7 @@ func (s *implementSuite) regression(ctx context.Context, opts Options, req Activ
 		if err != nil {
 			return ActivityResult{}, err
 		}
+		text += extra
 		body, err := b.Redactor.Apply(ctx, marker+"\n\n"+text, github.CommentSizeLimit)
 		if err != nil {
 			return ActivityResult{}, fmt.Errorf("render regression report: %w", err)
@@ -623,7 +738,11 @@ func (s *implementSuite) reportText(ctx context.Context, db *store.DB, a Impleme
 		return "", err
 	}
 	var w strings.Builder
-	fmt.Fprintf(&w, "The full suite on `%s` found a regression at commit `%s`, so no further story is merged until a suite on a newer feature head is clean.\n\n", a.IntegrationBranch, report.ShortCommit(run.Commit))
+	if run.State == store.ImplementSuiteRegression {
+		fmt.Fprintf(&w, "The full suite on `%s` found a regression at commit `%s`, so no further story is merged until a suite on a newer feature head is clean.\n\n", a.IntegrationBranch, report.ShortCommit(run.Commit))
+	} else {
+		fmt.Fprintf(&w, "The full suite on `%s` found possibly flaky tests at commit `%s`, and their triage did not settle them.\n\n", a.IntegrationBranch, report.ShortCommit(run.Commit))
+	}
 	if run.StoryKey != "" {
 		fmt.Fprintf(&w, "- Merge that broke it: %s, merge commit `%s`\n", run.StoryKey, run.Commit)
 	} else {

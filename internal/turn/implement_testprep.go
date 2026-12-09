@@ -558,7 +558,11 @@ func (rt *implementRuntime) handoff(ctx context.Context, db *store.DB, instanceI
 			return "", err
 		}
 		extra, err := rt.testPrepHandoff(ctx, db, instanceID, beforeAttempt)
-		return base + extra, err
+		if err != nil {
+			return "", err
+		}
+		triage, err := rt.triageHandoff(ctx, db, instanceID, beforeAttempt)
+		return base + extra + triage, err
 	}
 	return implementStoryHandoff(ctx, db, instanceID, rt.storyEnvironment)
 }

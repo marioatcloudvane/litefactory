@@ -243,6 +243,37 @@ type Implement struct {
 	// Deviations are the decisions a story worker made where the plan was
 	// silent, one short line each: what was chosen, why, file:line.
 	Deviations []string `json:"deviations,omitempty"`
+	// Triage is the test manager's verdict on a failing suite. Only a
+	// coordinator agent sends it, and only with a completed result.
+	Triage *ImplementTriage `json:"triage,omitempty"`
+}
+
+// The verdicts of a failure triage.
+const (
+	TriageTestWrong     = "test_wrong"
+	TriageProductWrong  = "product_wrong"
+	TriageSpansStories  = "spans_stories"
+	TriageFlaky         = "flaky"
+	MaxTriageTests      = 100
+	MaxTriageTextBytes  = 4000
+	MaxTriageFieldBytes = 500
+)
+
+// TriageVerdicts is the closed set of triage verdicts.
+var TriageVerdicts = []string{TriageTestWrong, TriageProductWrong, TriageSpansStories, TriageFlaky}
+
+// ImplementTriage is the test manager's verdict on the failing tests of a
+// suite or nightly run. The factory routes it; the agent never edits a test.
+type ImplementTriage struct {
+	Verdict   string   `json:"verdict"`
+	Tests     []string `json:"tests"`
+	Reasoning string   `json:"reasoning"`
+	Behaviour string   `json:"behaviour,omitempty"`
+	Criterion string   `json:"criterion,omitempty"`
+	Location  string   `json:"location,omitempty"`
+	Story     string   `json:"story,omitempty"`
+	Seed      int64    `json:"seed,omitempty"`
+	Issue     string   `json:"issue,omitempty"`
 }
 
 // Bounds of the deviations an Implement result may record.

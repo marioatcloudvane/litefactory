@@ -31,8 +31,24 @@
 // After every story merge the factory runs the full suite on the feature
 // branch in random order and in parallel. A confirmed regression (a test that
 // was green now fails, errors or is missing, or a suite that cannot run) stops
-// further merges and reports to the owner; merges restart once a later suite
-// on a new feature head is clean.
+// further merges; merges restart once a later suite on a new feature head is
+// clean.
+//
+// Failure triage (coordinator). A regression, or a clean suite with a test
+// that failed and passed on the rerun (possibly flaky), goes to the test
+// manager, who reads the failure facts and decides without editing a test.
+// A wrong test goes to the test engineer with the reasoning; a product fault
+// goes to the story worker with the behaviour, the criterion and the likely
+// location, and the factory refuses its change to a test or state file. Each
+// saved fix runs the suite again. A failure that spans stories, or a verdict
+// the factory cannot use, goes to the owner in the regression report. A flaky
+// test is quarantined for seven days against a tracking issue: it still runs,
+// its failure stops no merge, and once the quarantine expires a failure is a
+// regression again.
+//
+// Nightly (coordinator). Once per night slot each generation runs the full
+// suite on the feature head with several random-order seeds; a failure in any
+// seed goes to the same triage with the seed it depends on.
 //
 // Worker (story sub-issue). The repair budget is counted in the story ledger:
 // the first attempt and two repairs. Each permitted entry first synchronizes
@@ -66,8 +82,18 @@ digraph implement {
  report_done [lf_action="lf_implement_report_done", lf_outcomes="published", lf_source="merge"];
 
  merge_gate  [lf_action="lf_implement_merge_gate", lf_outcomes="open,stopped,recheck"];
- suite_after_merge [lf_action="lf_implement_suite", lf_outcomes="clean,regression,retry"];
+ suite_after_merge [lf_action="lf_implement_suite", lf_outcomes="clean,regression,flaky,retry"];
  regression_report [lf_action="lf_implement_regression", lf_outcomes="published"];
+
+ // ---- Failure triage and nightly --------------------------------------------------
+ triage        [lf_action="lf_agent", lf_outcomes="success,failed", lf_agent_markdown="test-manager", lf_skills="implement-triage,implement-result,{{stack_skill}}", lf_model_tier="flagship", lf_budget="15"];
+ triage_route  [lf_action="lf_implement_triage", lf_outcomes="test_wrong,product_wrong,spans_stories,quarantined,retry", lf_source="triage"];
+ test_fix      [lf_action="lf_agent", lf_outcomes="success,failed", lf_agent_markdown="test-engineer", lf_skills="implement-test-engineer,implement-result,{{stack_skill}}", lf_model_tier="balanced", lf_budget="60"];
+ test_fix_saved [lf_action="lf_implement_tests_saved", lf_outcomes="saved,refused,blocked", lf_source="test_fix"];
+ product_fix   [lf_action="lf_agent", lf_outcomes="success,failed", lf_agent_markdown="story-worker", lf_standards="story-worker", lf_skills="implement-result,{{stack_skill}}", lf_model_tier="flagship", lf_budget="120"];
+ product_fix_saved [lf_action="lf_implement_fix_saved", lf_outcomes="saved,refused,blocked", lf_source="product_fix"];
+ nightly_due   [lf_action="lf_implement_nightly_due", lf_outcomes="due,done"];
+ nightly_suite [lf_action="lf_implement_nightly", lf_outcomes="clean,failed,retry"];
 
  // ---- Test-first preparation ------------------------------------------------------
  tests_due     [lf_action="lf_implement_tests_due", lf_outcomes="due,done"];
@@ -150,7 +176,7 @@ digraph implement {
 
  // Coordinator: merge until none, then ready. Every merge runs the full suite on
  // the feature branch; a confirmed regression stops further merges and goes to
- // the owner. A stopped gate stays closed until a suite on a newer feature head
+ // triage. A stopped gate stays closed until a suite on a newer feature head
  // is clean. A started or waiting result rests at await; a drained one is the
  // end of the work. When stories first start, the test engineer writes the
  // planned tests in parallel with them.
@@ -162,7 +188,8 @@ digraph implement {
  merge             -> ready             [lf_on="none"];
  merge             -> await             [lf_on="retry"];
  suite_after_merge -> merge_gate        [lf_on="clean"];
- suite_after_merge -> regression_report [lf_on="regression"];
+ suite_after_merge -> triage            [lf_on="regression"];
+ suite_after_merge -> triage            [lf_on="flaky"];
  suite_after_merge -> await             [lf_on="retry"];
  regression_report -> waiting           [lf_on="published"];
  ready             -> engineer_due      [lf_on="started"];
@@ -175,7 +202,37 @@ digraph implement {
  test_engineer_saved -> await           [lf_on="saved"];
  test_engineer_saved -> test_engineer   [lf_on="refused"];
  test_engineer_saved -> await           [lf_on="blocked"];
- await             -> merge_gate        [lf_on="go"];
+ await             -> nightly_due       [lf_on="go"];
+
+ // Nightly: once per night slot, the full suite with several seeds. A failure
+ // goes to triage; a busy suite lock waits for the next wake.
+ nightly_due       -> nightly_suite     [lf_on="due"];
+ nightly_due       -> merge_gate        [lf_on="done"];
+ nightly_suite     -> merge_gate        [lf_on="clean"];
+ nightly_suite     -> triage            [lf_on="failed"];
+ nightly_suite     -> merge_gate        [lf_on="retry"];
+
+ // Triage: the test manager's verdict routes the failure. A fix is saved and
+ // the suite runs again; a refused fix goes back to its agent with the reason.
+ // A failure across stories, an unusable verdict, a failed agent or a blocked
+ // fix goes to the owner. A quarantine lets the merge gate decide again.
+ triage            -> triage_route      [lf_on="success"];
+ triage            -> regression_report [lf_on="failed"];
+ triage_route      -> test_fix          [lf_on="test_wrong"];
+ triage_route      -> product_fix       [lf_on="product_wrong"];
+ triage_route      -> regression_report [lf_on="spans_stories"];
+ triage_route      -> merge_gate        [lf_on="quarantined"];
+ triage_route      -> regression_report [lf_on="retry"];
+ test_fix          -> test_fix_saved    [lf_on="success"];
+ test_fix          -> regression_report [lf_on="failed"];
+ test_fix_saved    -> suite_after_merge [lf_on="saved"];
+ test_fix_saved    -> test_fix          [lf_on="refused"];
+ test_fix_saved    -> regression_report [lf_on="blocked"];
+ product_fix       -> product_fix_saved [lf_on="success"];
+ product_fix       -> regression_report [lf_on="failed"];
+ product_fix_saved -> suite_after_merge [lf_on="saved"];
+ product_fix_saved -> product_fix       [lf_on="refused"];
+ product_fix_saved -> regression_report [lf_on="blocked"];
 
  // After the hand-off, one question for every parked story, or main once more
  // and the completion reply and finish.

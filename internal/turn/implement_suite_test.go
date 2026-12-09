@@ -370,7 +370,7 @@ func TestTP014AfterEveryMergeTheSuiteGuardsGreenTests(t *testing.T) {
 		s.runSuite()
 		s.mergeStory("story-002", "t1 flaky")
 		outcome, out := s.runSuite()
-		if outcome != "clean" || len(out.Regressions) != 0 || !slices.Equal(out.Flaky, []string{"tests::t1"}) {
+		if outcome != "flaky" || len(out.Regressions) != 0 || !slices.Equal(out.Flaky, []string{"tests::t1"}) {
 			t.Fatalf("suite with a flaky test = %s %+v", outcome, out)
 		}
 		got := s.tests(out.RunID)["tests::t1"]
