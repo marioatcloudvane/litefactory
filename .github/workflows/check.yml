@@ -32,7 +32,21 @@ jobs:
         with:
           go-version-file: go.mod
 
+      # The UI fixture tests of internal/testenv and internal/turn run a real
+      # Playwright test; LF_UI_FIXTURE_REQUIRED makes a missing toolchain fail
+      # them instead of skipping them.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install the UI fixture toolchain
+        run: |
+          python -m pip install fastapi==0.121.1 uvicorn==0.38.0 pytest==9.1.0 playwright==1.63.0 psycopg2-binary==2.9.12
+          python -m playwright install --with-deps chromium
+
       - name: make check
+        env:
+          LF_UI_FIXTURE_REQUIRED: "1"
         run: make check
 
       - name: Close red-main issue when green

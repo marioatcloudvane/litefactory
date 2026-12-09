@@ -1,0 +1,17 @@
+version: 1
+phases:
+  regression:
+    commands:
+      - argv: ["python3", "run_tests.py"]
+        cwd: "."
+        timeout_seconds: 300
+  focused:
+    commands:
+      - argv: ["python3", "run_tests.py"]
+        cwd: "."
+        timeout_seconds: 300
+  full:
+    commands:
+      - argv: ["python3", "run_tests.py"]
+        cwd: "."
+        timeout_seconds: 300
