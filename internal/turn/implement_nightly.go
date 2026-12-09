@@ -49,7 +49,8 @@ type implementNightlyDueOutput struct {
 // nightlyDue decides whether the night's run of the generation is due. Returns
 //
 //	due   no nightly run of the generation started since the latest nightly
-//	      slot, and the parent's feature of this generation is open
+//	      slot, the job itself started before that slot, and the parent's
+//	      feature of this generation is open
 //	done  otherwise
 func (s *implementSuite) nightlyDue(ctx context.Context, opts Options, req ActivityRequest) (ActivityResult, error) {
 	if s.rt != nil && s.rt.worker != nil {
@@ -75,6 +76,14 @@ func (s *implementSuite) nightlyDue(ctx context.Context, opts Options, req Activ
 		last, out.LastID, out.LastStart = latest.StartedAt, latest.ID, latest.StartedAt.UTC().Format(time.RFC3339)
 	case !errors.Is(err, store.ErrNotFound):
 		return ActivityResult{}, err
+	default:
+		// Without an earlier nightly run, the first one waits for the first
+		// nightly slot after the job started, never for the job's first wake.
+		instance, err := b.DB.GetGraphInstance(ctx, req.InstanceID)
+		if err != nil {
+			return ActivityResult{}, err
+		}
+		last = instance.StartedAt
 	}
 	if !schedule.NightlyDue(last, b.now(opts), nightlyHour, nightlyLocation) {
 		out.Reason = "the nightly run of this night already started"
