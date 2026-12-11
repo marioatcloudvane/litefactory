@@ -724,5 +724,5 @@ func (d *Daemon) logDiscoveryDeferral(ctx context.Context, c *candidate) {
 			slog.Int("remaining", view.Remaining), slog.Int("reserve", view.Reserve), slog.Int("spent", view.Spent),
 			slog.Int("share", view.Share), slog.Int("in_progress", view.InProgress), slog.Float64("tokens", view.Burst))
 	}
-	c.log.InfoContext(ctx, "issue read deferred by the discovery budget", attrs...)
+	c.log.DebugContext(ctx, "issue read deferred by the discovery budget", attrs...)
 }

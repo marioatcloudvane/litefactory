@@ -8,6 +8,9 @@ import (
 // ErrInvalidCursor permits restarting a rejected read continuation from durable coverage.
 var ErrInvalidCursor = errors.New("ticket discovery cursor is invalid")
 
+// ErrNotFound means the provider no longer has the ticket (deleted); retrying cannot help.
+var ErrNotFound = errors.New("ticket not found")
+
 // ErrDiscoveryDeferred is local scheduling pressure, not a remote refusal.
 var ErrDiscoveryDeferred = errors.New("background discovery deferred")
 

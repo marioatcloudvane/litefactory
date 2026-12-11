@@ -105,7 +105,7 @@ func TestStoryInheritsItsParentsAgentWhenTheLabelWriteIsRefused(t *testing.T) {
 	if choice := f.d.resolveAgent(tk.issue.Labels); choice.Agent != "codex" {
 		t.Fatalf("resolved %+v, want codex", choice)
 	}
-	if !strings.Contains(logs.String(), "level=WARN") || !strings.Contains(logs.String(), "explicit mode label mapping is required") {
-		t.Fatalf("logs %q, want a warning naming the refused write", logs.String())
+	if !strings.Contains(logs.String(), "level=INFO") || !strings.Contains(logs.String(), "explicit mode label mapping is required") {
+		t.Fatalf("logs %q, want an info line naming the refused write", logs.String())
 	}
 }

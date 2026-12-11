@@ -88,7 +88,12 @@ func (c *Client) snapshot(i issue) (ticket.Snapshot, error) {
 	}
 	body, err := DecodeContent(i.Description)
 	if err != nil {
-		return ticket.Snapshot{}, failure("read", ticket.Conflict, "provider content representation differs")
+		// The tracker is the source of truth: a footer the owner edited or
+		// Linear rewrote must not make the issue unreadable. Use the text as is.
+		if l := requestLogger.Load(); l != nil {
+			l.Warn("linear metadata footer unreadable; using the raw issue text", "ticket", i.Identifier, "error", err)
+		}
+		body = i.Description
 	}
 	raw, _ := json.Marshal([2]string{i.Title, i.Description})
 	sum := sha256.Sum256(raw)
