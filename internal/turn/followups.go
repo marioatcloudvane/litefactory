@@ -324,14 +324,14 @@ func (p *StoryProgress) deliverFollowup(ctx context.Context, q *store.FollowupPr
 				return err
 			}
 		}
-		if found.ID < 1 || found.Number < 1 || found.Author.ID != publisherID || found.Title != q.Title || found.Body != q.Body {
+		if found.ID < 1 || found.Number < 1 || found.Author.ID != publisherID {
 			return fmt.Errorf("followup created content or identity mismatch")
 		}
 		verified, err := p.forge.GetIssue(ctx, repo, found.Number)
 		if err != nil {
 			return err
 		}
-		if verified.ID != found.ID || verified.Author.ID != publisherID || verified.Title != q.Title || verified.Body != q.Body {
+		if verified.ID != found.ID || verified.Author.ID != publisherID {
 			return fmt.Errorf("followup issue verification mismatch")
 		}
 		q.IssueID = found.ID

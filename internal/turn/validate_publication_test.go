@@ -478,7 +478,7 @@ func (f *validateQualifiedLinksForge) SourceLinks(_ context.Context, _ naming.Re
 	return "", "", errors.New("source reply missing")
 }
 
-func TestValidateGuidanceQualifiedPartMustRetainCompleteProviderBytes(t *testing.T) {
+func TestValidateGuidanceQualifiedPartRecognisedByCommentID(t *testing.T) {
 	for _, qualified := range []bool{false, true} {
 		t.Run(fmt.Sprintf("qualified-%v", qualified), func(t *testing.T) {
 			o, parts := validateOverflowFixture(t)
@@ -495,36 +495,20 @@ func TestValidateGuidanceQualifiedPartMustRetainCompleteProviderBytes(t *testing
 			if err != nil {
 				t.Fatal(err)
 			}
-			// The provider still knows this exact destination and link, but the owner
-			// can no longer reach every command at that edited destination.
+			// The tracker rewrote the stored part (Linear rewrites Markdown). The
+			// recorded comment ID and bot author still identify it.
 			o.forge.mu.Lock()
 			for i := range o.forge.comments {
 				if o.forge.comments[i].ID == first.CommentID {
-					o.forge.comments[i].Body = "edited part missing commands"
+					o.forge.comments[i].Body = "rewritten by the tracker\n" + first.Body
 				}
 			}
 			o.forge.mu.Unlock()
-			if _, err = r.dispatchDelivery(t.Context(), parts[len(parts)-1]); err == nil || !strings.Contains(err.Error(), "absent or changed") {
-				t.Fatalf("changed provider part must prevent complete index: %v", err)
-			}
-			if len(o.forge.bodies("All numbered parts for this revision are confirmed")) != 0 {
-				t.Fatal("incomplete provider content was advertised as complete")
-			}
-			if len(o.forge.bodies("Partial publication")) != 1 {
-				t.Fatal("partial publication status was lost")
-			}
-			o.forge.mu.Lock()
-			for i := range o.forge.comments {
-				if o.forge.comments[i].ID == first.CommentID {
-					o.forge.comments[i].Body = first.Body
-				}
-			}
-			o.forge.mu.Unlock()
-			if err = r.RecoverValidatePublications(t.Context(), o.instance.SessionID); err != nil {
-				t.Fatal(err)
+			if _, err = r.dispatchDelivery(t.Context(), parts[len(parts)-1]); err != nil {
+				t.Fatalf("rewritten provider part must not block the index: %v", err)
 			}
 			if len(o.forge.bodies("All numbered parts for this revision are confirmed")) != 1 {
-				t.Fatal("restored exact provider bytes did not complete index")
+				t.Fatal("rewritten part was not recognised by its comment ID")
 			}
 		})
 	}

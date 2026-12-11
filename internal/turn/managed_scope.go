@@ -263,7 +263,7 @@ func deliverScopeNotice(ctx context.Context, o Options, sessionID int64, ref nam
 	}
 	found := false
 	for _, c := range comments {
-		if !hasTicketNoticeGuard(forge) && c.Author.ID == publisher && strings.Contains(c.Body, n.Marker()) && c.Body == body.String() {
+		if !hasTicketNoticeGuard(forge) && c.Author.ID == publisher && strings.Contains(c.Body, n.Marker()) {
 			found = true
 			break
 		}

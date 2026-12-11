@@ -94,8 +94,9 @@ func TestReportDeliveryRecoveryRequiresTrustedExactEvidence(t *testing.T) {
 		{name: "wrong host", untrusted: true, comments: []github.Comment{changed(func(c *github.Comment) { c.HTMLURL = "https://evil.example/acme/api/issues/42#issuecomment-11" })}},
 		{name: "missing destination", untrusted: true, comments: []github.Comment{changed(func(c *github.Comment) { c.HTMLURL = "" })}},
 		{name: "mismatched receipt URL", untrusted: true, comments: []github.Comment{changed(func(c *github.Comment) { c.HTMLURL = "https://github.com/acme/api/issues/42#issuecomment-12" })}},
-		{name: "body drift", untrusted: true, comments: []github.Comment{changed(func(c *github.Comment) { c.Body = "changed\n" + intent.Marker })}},
-		{name: "conflict alongside exact match", untrusted: true, comments: []github.Comment{exact(10), changed(func(c *github.Comment) { c.Body = "changed\n" + intent.Marker })}},
+		// The tracker may rewrite the stored body; marker plus bot author identify it.
+		{name: "rewritten body recognised", comments: []github.Comment{changed(func(c *github.Comment) { c.Body = "changed\n" + intent.Marker })}, want: 11},
+		{name: "rewritten copy alongside exact match chooses lowest", comments: []github.Comment{exact(10), changed(func(c *github.Comment) { c.Body = "changed\n" + intent.Marker })}, want: 10},
 		{name: "unrelated marker", absent: true, comments: []github.Comment{changed(func(c *github.Comment) { c.Body = "unrelated result" })}},
 		{name: "empty successful lookup", absent: true},
 		{name: "failed partial lookup", comments: []github.Comment{exact(11)}, err: errors.New("pagination interrupted")},

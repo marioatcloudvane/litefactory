@@ -250,8 +250,28 @@ func TestFollowupUncertainCreateNeverBlindlyRetries(t *testing.T) {
 	}
 }
 
+// The tracker may rewrite the stored body (Linear rewrites Markdown). The
+// creation correlation plus the bot author still identifies the factory's issue.
+func TestFollowupReconciliationRecognisesRewrittenBody(t *testing.T) {
+	f, forge, a := followupFixture(t)
+	mustProgress(t, f.opts.StoryProgress.deliverFollowups(t.Context(), a.Parent))
+	q := firstFollowup(t, f)
+	forge.lose = "create"
+	if err := f.opts.StoryProgress.ApplyFollowup(t.Context(), followupControl(q, "linked")); err == nil {
+		t.Fatal("injection failed")
+	}
+	forge.created[0].Body += "\nrewritten by the tracker"
+	restartFollowups(t, f, forge)
+	mustProgress(t, f.opts.StoryProgress.deliverFollowups(t.Context(), a.Parent))
+	got, err := f.db.GetFollowup(t.Context(), q.Key)
+	mustProgress(t, err)
+	if got.IssueNumber != forge.created[0].Number || forge.creates != 1 {
+		t.Fatalf("rewritten followup not recognised %+v creates=%d", got, forge.creates)
+	}
+}
+
 func TestFollowupReconciliationRejectsUntrustedOrAmbiguousMarkers(t *testing.T) {
-	for _, kind := range []string{"untrusted", "duplicate", "changed body"} {
+	for _, kind := range []string{"untrusted", "duplicate"} {
 		t.Run(kind, func(t *testing.T) {
 			f, forge, a := followupFixture(t)
 			mustProgress(t, f.opts.StoryProgress.deliverFollowups(t.Context(), a.Parent))
@@ -268,8 +288,6 @@ func TestFollowupReconciliationRejectsUntrustedOrAmbiguousMarkers(t *testing.T) 
 				duplicate.ID++
 				duplicate.Number++
 				forge.created = append(forge.created, duplicate)
-			case "changed body":
-				forge.created[0].Body += "\nchanged after approval"
 			}
 			restartFollowups(t, f, forge)
 			if err := f.opts.StoryProgress.deliverFollowups(t.Context(), a.Parent); err == nil {

@@ -153,8 +153,11 @@ func TestCreationRejectionIO_OutcomeReportGapAndLegacyIsolation(t *testing.T) {
 	}
 }
 
+// A counterfeit (wrong bot) or missing receipt keeps the delivery pending. A
+// receipt whose body the tracker rewrote is still the factory's comment: the
+// marker, bot author and destination identify it, not the exact body (#1586).
 func TestCreationRejectionIO_CounterfeitConfirmationStaysPending(t *testing.T) {
-	for _, variant := range []string{"wrong bot", "conflicting body", "missing receipt"} {
+	for _, variant := range []string{"wrong bot", "rewritten body", "missing receipt"} {
 		t.Run(variant, func(t *testing.T) {
 			f := newPublicationIO(t)
 			task := rejectionTask(t, f)
@@ -173,8 +176,8 @@ func TestCreationRejectionIO_CounterfeitConfirmationStaysPending(t *testing.T) {
 					if variant == "wrong bot" {
 						id = 11
 					}
-					if variant == "conflicting body" {
-						body = "conflicting\n" + body
+					if variant == "rewritten body" {
+						body = "rewritten\n" + body
 					}
 					comments := []any{}
 					if variant != "missing receipt" {
@@ -189,6 +192,13 @@ func TestCreationRejectionIO_CounterfeitConfirmationStaysPending(t *testing.T) {
 			rejectionRestart(t, f)
 			task.tickAt = f.now
 			publicationMust(t, f.d.handleComment(t.Context(), task, rejectionSource(f, "/mcp-create corrected")))
+			if variant == "rewritten body" {
+				rejectionWatermark(t, f, 70)
+				if f.posts != 1 {
+					t.Fatalf("rewritten receipt not recognised: posts=%d", f.posts)
+				}
+				return
+			}
 			rejectionWatermark(t, f, 0)
 			// Untrusted evidence never authorizes a repost; a complete lookup
 			// with no marker-bearing comment reposts once (its reply is lost too).
