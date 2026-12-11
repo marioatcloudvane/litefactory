@@ -699,6 +699,9 @@ type fakeForge struct {
 	status    int
 	nextID    int64
 	afterPost func()
+	// loseResponse makes a successful POST write no response: the handler waits
+	// until the client gives up, so a cancelled caller never sees the receipt.
+	loseResponse bool
 	// keepFailed records a failed POST as a created comment; hideFailed keeps
 	// that comment out of lookups until unhide.
 	keepFailed, hideFailed bool
@@ -759,6 +762,7 @@ func (f *fakeForge) handle(w http.ResponseWriter, r *http.Request) {
 	}
 	status := f.status
 	afterPost := f.afterPost
+	loseResponse := f.loseResponse
 	if status != 0 && f.keepFailed {
 		post.hidden = f.hideFailed
 		f.posts = append(f.posts, post)
@@ -774,6 +778,10 @@ func (f *fakeForge) handle(w http.ResponseWriter, r *http.Request) {
 	}
 	if afterPost != nil {
 		afterPost()
+	}
+	if loseResponse {
+		<-r.Context().Done()
+		return
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
@@ -818,7 +826,7 @@ func (f *fakeForge) failCreatingWith(status int, hidden bool) {
 func (f *fakeForge) recover() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.status, f.keepFailed, f.hideFailed = 0, false, false
+	f.status, f.keepFailed, f.hideFailed, f.loseResponse = 0, false, false, false
 }
 
 // unhide makes every hidden comment visible to lookups.

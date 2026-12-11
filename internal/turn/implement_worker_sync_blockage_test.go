@@ -148,6 +148,7 @@ func TestImplementWorkerSyncParkingLostResponseReplaysWithoutDuplicate(t *testin
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	forge.afterPost = cancel
+	forge.loseResponse = true
 	reason := "Base synchronization stopped before the first worker answer: conflict in shared.txt"
 	_, err := rt.parkSyncStory(ctx, reason)
 	if err == nil {
