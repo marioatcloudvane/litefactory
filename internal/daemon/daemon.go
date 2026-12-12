@@ -327,6 +327,13 @@ type Options struct {
 	// settings.poll_interval_minutes, so production never runs with zero.
 	DiscoveryInterval time.Duration
 
+	// WebhookSweepInterval replaces DiscoveryInterval for a repository whose
+	// webhook delivered within WebhookHealthyWindow: the listing is then only
+	// a safety sweep. Zero, or a sweep not longer than DiscoveryInterval,
+	// leaves every repository on DiscoveryInterval.
+	WebhookSweepInterval time.Duration
+	WebhookHealthyWindow time.Duration
+
 	// Webhook, when set, serves GitHub webhook deliveries on an already-bound
 	// listener and lets them wake a scoped pass. Nil leaves the daemon on its
 	// heartbeat and poll alone.
@@ -496,6 +503,8 @@ type Daemon struct {
 	lock            *Lock
 	now             func() time.Time
 	ticks           <-chan time.Time
+	// reload re-reads config.yaml on SIGHUP or a changed file; nil off.
+	reload *configReload
 	// tick replaces [Daemon.Tick] in the heartbeat loop when set. Only a test
 	// sets it; nil runs the real tick.
 	tick func(context.Context) (TickResult, error)
@@ -643,6 +652,7 @@ func New(opts Options) (*Daemon, error) {
 
 		repoSessionCursor: make(map[int64]int64),
 	}
+	d.schedule.SetIntervals(opts.DiscoveryInterval, opts.WebhookSweepInterval, opts.WebhookHealthyWindow)
 	d.alertClock = opts.AlertsNow
 	if d.alertClock == nil {
 		d.alertClock = time.Now
@@ -984,6 +994,9 @@ func (d *Daemon) Run(ctx context.Context) error {
 		go d.cacheSampler.Run(samplerCtx)
 	}
 
+	if d.reload != nil {
+		d.reload.watchHangup(ctx)
+	}
 	ticks, stop := d.tickSource()
 	defer stop()
 	// A production ticker waits a full interval before its first tick; the
@@ -995,6 +1008,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 		slog.String("instance_id", d.instanceID),
 		slog.String("heartbeat_interval", d.interval.String()),
 		slog.String("discovery_interval", d.schedule.Interval().String()),
+		slog.String("webhook_sweep_interval", d.schedule.Sweep().String()),
 		slog.String("lock", d.lock.Path()),
 		slog.Uint64("min_free_disk_gb", d.minFreeDiskBytes>>30))
 
@@ -1112,6 +1126,7 @@ func (d *Daemon) beat(ctx context.Context, source string) bool {
 		return false
 	}
 	d.chatWake()
+	d.reloadConfig(ctx)
 	tick := d.Tick
 	if d.tick != nil {
 		tick = d.tick

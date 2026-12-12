@@ -6,7 +6,7 @@ This page lists every key litefactory reads from `config.yaml`. The file lives a
 
 ## How the file is read
 
-- **Restart needed, except selected deny groups.** The daemon reads its startup settings once. After an edit, stop and start the daemon (see [running the daemon](../operations/running-the-daemon.md)). Selected graph deny groups are resolved from the current file at admission and once per new or resumed agent attempt; other startup settings stay unchanged. Other commands (`repo add`, `doctor`, and so on) read the file each time you run them.
+- **Live reload for a few keys; restart for the rest.** The running daemon re-reads the file on `SIGHUP` (`kill -HUP <pid>`) and on the heartbeat after the file changed (within about 30 seconds). It applies only `tiers`, `agents.<agent>.model_tier`, `settings.poll_interval_minutes`, `settings.webhook_sweep_minutes` and `settings.webhook_healthy_minutes`; a run already launched keeps its model. Any other changed key is logged as `config change needs a restart` with the key names and stays as it was started; stop and start the daemon for those (see [running the daemon](../operations/running-the-daemon.md)). A file that does not load is logged as `config reload rejected` and the running configuration stays. Selected graph deny groups are resolved from the current file at admission and once per new or resumed agent attempt. Other commands (`repo add`, `doctor`, and so on) read the file each time you run them.
 - **Unknown keys are refused.** A misspelled or removed key stops the load with a message that names it. A file with more than one YAML document is refused too.
 - **Missing keys are fine.** Each key has a default. A key you write is checked, so a written `0` is not replaced by the default; it is either accepted or refused by the range check.
 - **All problems are reported at once.** A bad file lists every failure, so you can fix them in one pass.
@@ -32,6 +32,8 @@ settings:
   worker_timeout_seconds: 1800
   team_source: ""
   poll_interval_minutes: 60
+  webhook_sweep_minutes: 180
+  webhook_healthy_minutes: 360
   max_concurrent_runs: 3
   default_base_branch: ""
   feature_prefix: "lf"
@@ -116,6 +118,8 @@ If the `chat.discord` mapping is present, all of its keys are checked, even with
 | `settings.team_source` | string | `""` | the absolute path of a `teams/source` folder, or empty | The folder `litefactory team install` builds teams from when `--source` is left out. Empty means `--source` is required. An old catalogue URL still loads, but installing from it is refused with a message naming the folder form. See [teams](../cli/teams.md). |
 | `settings.worker_timeout_seconds` | integer | `1800` | 60 to 86400 | Default allowance for one worker attempt, in exact seconds. An explicit node `lf_budget` of 1–1440 whole minutes takes precedence. |
 | `settings.poll_interval_minutes` | integer | `60` | 1 to 180 | How often the daemon lists GitHub when no webhook woke it sooner. Webhooks are the fast path; this is the safety net. The old `poll_interval_seconds` is refused and is not converted. |
+| `settings.webhook_sweep_minutes` | integer | `180` | 1 to 1440 | Listing interval for a repository or Linear project whose webhook delivered within `webhook_healthy_minutes`. The listing is then only a safety sweep; failed GitHub deliveries are still redelivered from the delivery log every five minutes. A value not above `poll_interval_minutes` turns this off. |
+| `settings.webhook_healthy_minutes` | integer | `360` | 1 to 10080 | How recent a webhook delivery must be for `webhook_sweep_minutes` to apply. Without one (no webhook, a broken one, a quiet repository, or right after a restart) the repository keeps `poll_interval_minutes`. |
 | `settings.max_concurrent_runs` | integer | `3` | 1 to 16 | Shared execution capacity in slots. Each step reserves its DOT cost; omitted costs are 1. See [slot costs](../guides/workflow.md#execution-capacity). |
 | `settings.default_base_branch` | string | empty | branch name: starts with a letter or digit, then letters, digits, `.`, `_`, `-`, `/`; no `..`; or empty | Base branch for new repository registrations. Empty finds it from the remote. `repo add --base` wins. Stored registrations do not change. |
 | `settings.feature_prefix` | string | `lf` | not empty; letters, digits, `.`, `_`, `-`; starts with a letter or digit; no `/` or `..` | First segment of every task branch. `repo add --prefix` wins. |

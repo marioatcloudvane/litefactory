@@ -19,6 +19,11 @@ const (
 	// safety net, so it may be long but never longer than three hours.
 	MinPollIntervalMinutes = 1
 	MaxPollIntervalMinutes = 180
+	// MaxWebhookSweepMinutes bounds the safety sweep of a repository with a
+	// healthy webhook to one day; MaxWebhookHealthyMinutes the healthy window
+	// to one week.
+	MaxWebhookSweepMinutes   = 1440
+	MaxWebhookHealthyMinutes = 10080
 	// MinMaxConcurrentRuns and MaxMaxConcurrentRuns bound how many runs may be
 	// in flight at once (D2, AC-PAR-6.1). The floor is 1 because the serial
 	// daemon litefactory was before this key existed has to stay expressible —
@@ -133,6 +138,14 @@ func (c *Config) Validate() error {
 	if s.PollIntervalMinutes < MinPollIntervalMinutes || s.PollIntervalMinutes > MaxPollIntervalMinutes {
 		errs = append(errs, fmt.Errorf("settings.poll_interval_minutes: %d is out of range; must be between %d and %d",
 			s.PollIntervalMinutes, MinPollIntervalMinutes, MaxPollIntervalMinutes))
+	}
+	if s.WebhookSweepMinutes < MinPollIntervalMinutes || s.WebhookSweepMinutes > MaxWebhookSweepMinutes {
+		errs = append(errs, fmt.Errorf("settings.webhook_sweep_minutes: %d is out of range; must be between %d and %d",
+			s.WebhookSweepMinutes, MinPollIntervalMinutes, MaxWebhookSweepMinutes))
+	}
+	if s.WebhookHealthyMinutes < 1 || s.WebhookHealthyMinutes > MaxWebhookHealthyMinutes {
+		errs = append(errs, fmt.Errorf("settings.webhook_healthy_minutes: %d is out of range; must be between 1 and %d",
+			s.WebhookHealthyMinutes, MaxWebhookHealthyMinutes))
 	}
 	if s.MaxConcurrentRuns < MinMaxConcurrentRuns || s.MaxConcurrentRuns > MaxMaxConcurrentRuns {
 		errs = append(errs, fmt.Errorf("settings.max_concurrent_runs: %d is out of range; must be between %d and %d",

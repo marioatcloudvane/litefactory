@@ -73,7 +73,8 @@ func TestJudgeMissingClientIsAvailability(t *testing.T) {
 }
 
 func TestNativeRequestThinkingOption(t *testing.T) {
-	runner := &Runner{model: "gpt-6-astra"}
+	runner := &Runner{}
+	runner.SetModel("gpt-6-astra")
 	args, err := runner.args(agent.Request{Model: "gpt-6-astra", Thinking: "xhigh"}, "read-only")
 	if err != nil {
 		t.Fatal(err)
