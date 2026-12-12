@@ -727,3 +727,43 @@ func TestRetirementExecutionRealIntentPathIsolation(t *testing.T) {
 		t.Fatalf("old intent cleared replacement ownership %+v %v", s, err)
 	}
 }
+
+// A closed task's worktree goes; an open issue or a graph attempt that is
+// still pending or running keeps it, even when no run row is open yet.
+func TestRetirementExecutionRealWorktreeLifecycle(t *testing.T) {
+	assertWorktree := func(t *testing.T, x *retirementExecFixture, want string) {
+		t.Helper()
+		e, err := x.execute(t)
+		if err != nil {
+			t.Fatal(err)
+		}
+		retirementAction(t, e, "worktree", want)
+		_, statErr := os.Stat(x.path)
+		if present := statErr == nil; present != (want == "kept") {
+			t.Fatalf("worktree present=%v after %s (stat %v)", present, want, statErr)
+		}
+	}
+	t.Run("closed_removed", func(t *testing.T) {
+		assertWorktree(t, newRetirementExecFixture(t), "removed")
+	})
+	t.Run("open_kept", func(t *testing.T) {
+		x := newRetirementExecFixture(t)
+		x.onRead = func(int) (string, int) { return "open", 200 }
+		assertWorktree(t, x, "kept")
+	})
+	t.Run("graph_attempt_kept", func(t *testing.T) {
+		x := newRetirementExecFixture(t)
+		definition, err := x.f.db.CreateGraphDefinition(t.Context(), store.GraphDefinition{Team: "builtin", Mode: "research", ProfileVersion: 1, Path: "research/research.dot", Digest: strings.Repeat("a", 64), CreatedAt: x.session.CreatedAt})
+		if err != nil {
+			t.Fatal(err)
+		}
+		instance, err := x.f.db.CreateGraphInstance(t.Context(), store.GraphInstance{SessionID: x.session.ID, DefinitionID: definition.ID, CurrentNode: "shape", StartedAt: x.session.CreatedAt})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := x.f.db.StartGraphNodeAttempt(t.Context(), store.GraphAttemptStart{InstanceID: instance.ID, Node: "shape", StartedAt: x.session.CreatedAt}); err != nil {
+			t.Fatal(err)
+		}
+		assertWorktree(t, x, "kept")
+	})
+}
