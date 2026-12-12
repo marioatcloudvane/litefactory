@@ -9,10 +9,11 @@ keep the shape. Write RESEARCH_BRIEF.md and RESEARCH_QUESTIONS.md before you sub
 
 # Question: post this and wait for the owner
 
-An incomplete result with a nonblank `reason` and at least one question. Each
+An incomplete result with a nonblank `reason` and every open question, ranked. Each
 question names its audience, `business` or `technical`, and offers options with
-the one you recommend. The factory posts it and waits; the owner's comments bring
-you back with this result as context.
+the one you recommend. The factory shows the owner one question at a time, in
+your order, and brings you back once, when the last is answered or the owner
+says `proceed`, with this result and every answer as context.
 
 ```json
 {
@@ -38,7 +39,9 @@ you back with this result as context.
 }
 ```
 
-Post exactly one question per ask. Keep the others in RESEARCH_QUESTIONS.md.
+Put every open question in `questions`, most impactful first; the factory shows
+them one at a time. Keep the comment to what is established; do not repeat the
+questions in it.
 
 # Finished: post this report
 

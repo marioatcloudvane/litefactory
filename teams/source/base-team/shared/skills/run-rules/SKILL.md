@@ -66,7 +66,7 @@ When `Questions: allowed`:
 - Offer concrete options and a recommendation when that helps.
 - Ask by stopping: keep your findings and the open decisions as incomplete, put
   the necessary questions in your result and end the run. Batch all questions
-  into one result, unless your role asks for one question per run.
+  into one result.
 - Do not re-ask settled questions. Honour an explicit instruction to proceed with
   recorded assumptions. An invitation to proceed never changes the mode.
 - In infer mode: if the request resolves to an implementation mode, do not ask.

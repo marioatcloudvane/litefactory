@@ -872,7 +872,13 @@ func (r *planGraphRuntime) comment(ctx context.Context, _ Options, a ActivityReq
 	if kind == "review" && r.rewindReason != "" {
 		text += "\n\n" + r.rewindReason
 	}
-	text += planQuestionLines(node.Questions)
+	// A question to a story's issue is shown one at a time below (see
+	// [QuestionQueue]); everything else lists its questions here.
+	var queued []agentresult.Question
+	storyQuestion := false
+	if kind != "question" || r.stage == planSetStage {
+		text += planQuestionLines(node.Questions)
+	}
 	if r.stage == planSetStage && kind == "review" {
 		if text, err = r.setReviewText(s, node, text); err != nil {
 			return ActivityResult{}, err
@@ -928,9 +934,20 @@ func (r *planGraphRuntime) comment(ctx context.Context, _ Options, a ActivityReq
 			if waitKind == "retire" {
 				text += fmt.Sprintf("\n\nTo retire this exact candidate as not planned, reply `/retire-plan %s %s`.", r.selected, d.Candidate)
 			}
+			storyQuestion = waitKind == "question" && r.stage != planSetStage
 		}
 	} else if e != nil && !errors.Is(e, store.ErrNotFound) {
 		return ActivityResult{}, e
+	}
+	if kind == "question" && r.stage != planSetStage {
+		shown, note := firstQueuedQuestion(node.Questions)
+		if !storyQuestion || note == "" {
+			shown, note = node.Questions, ""
+		} else {
+			queued = node.Questions
+			note = "\n\n" + note
+		}
+		text += planQuestionLines(shown) + note
 	}
 	reporter := r.opts.ResearchReporter
 	run, err := r.opts.DB.GetRun(ctx, source.RunID)
@@ -955,7 +972,7 @@ func (r *planGraphRuntime) comment(ctx context.Context, _ Options, a ActivityReq
 		}
 		intent, text, display = retained.Intent, retained.Text, retained.Display
 	case errors.Is(err, store.ErrNotFound):
-		raw, marshalErr := json.Marshal(planPublication{Intent: intent, Text: text, Display: display})
+		raw, marshalErr := json.Marshal(planPublication{Intent: intent, Text: text, Display: display, Questions: queued})
 		if marshalErr != nil {
 			return ActivityResult{}, marshalErr
 		}
